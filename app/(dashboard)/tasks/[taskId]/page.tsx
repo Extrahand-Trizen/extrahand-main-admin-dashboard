@@ -1731,7 +1731,8 @@ export default function TaskDetailsPage() {
                     {taskPostedEmailStatusData.data.error && (
                       <p className="text-sm text-red-700">{taskPostedEmailStatusData.data.error}</p>
                     )}
-                    {(!!taskPostedEmailStatusData.data.failedRecipients?.length ||
+                    {(taskPostedEmailStatusData.data.status === "skipped" ||
+                      !!taskPostedEmailStatusData.data.failedRecipients?.length ||
                       (taskPostedEmailStatusData.data.status === "failed" &&
                         taskPostedEmailStatusData.data.recipients.length > 0)) && (
                         <Button
@@ -1742,7 +1743,11 @@ export default function TaskDetailsPage() {
                           disabled={sendTaskPostedEmailMutation.isPending}
                         >
                           <Send className="mr-2 h-4 w-4" />
-                          {sendTaskPostedEmailMutation.isPending ? "Sending..." : "Retry failed emails"}
+                          {sendTaskPostedEmailMutation.isPending
+                            ? "Sending..."
+                            : taskPostedEmailStatusData.data.status === "skipped"
+                              ? "Retry email"
+                              : "Retry failed emails"}
                         </Button>
                       )}
                   </>
