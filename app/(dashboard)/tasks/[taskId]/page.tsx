@@ -198,22 +198,43 @@ export default function TaskDetailsPage() {
     retry: false,
   });
 
-  const { data: payoutsData } = useQuery({
-    queryKey: ["task-payouts", taskId],
-    queryFn: () => listPaymentPayouts({ q: taskId }),
+  const { data: productionPayoutsData } = useQuery({
+    queryKey: ["task-payouts", taskId, "production"],
+    queryFn: () => listPaymentPayouts({ q: taskId, environment: "production" }),
     enabled: isValidTaskId && hasPermission("payment.view"),
   });
 
-  const { data: transactionData } = useQuery({
-    queryKey: ["task-transactions", taskId],
-    queryFn: () => listPaymentTransactions({ q: taskId, limit: 5 }),
+  const { data: developmentPayoutsData } = useQuery({
+    queryKey: ["task-payouts", taskId, "development"],
+    queryFn: () => listPaymentPayouts({ q: taskId, environment: "development" }),
+    enabled: isValidTaskId && hasPermission("payment.view"),
+    retry: false,
+  });
+
+  const { data: productionTransactionData } = useQuery({
+    queryKey: ["task-transactions", taskId, "production"],
+    queryFn: () => listPaymentTransactions({ q: taskId, limit: 5, environment: "production" }),
     enabled: isValidTaskId && hasPermission("payment.view"),
   });
 
-  const { data: refundsData } = useQuery({
-    queryKey: ["task-refunds", taskId],
-    queryFn: () => listPaymentRefunds({ q: taskId, limit: 5 }),
+  const { data: developmentTransactionData } = useQuery({
+    queryKey: ["task-transactions", taskId, "development"],
+    queryFn: () => listPaymentTransactions({ q: taskId, limit: 5, environment: "development" }),
     enabled: isValidTaskId && hasPermission("payment.view"),
+    retry: false,
+  });
+
+  const { data: productionRefundsData } = useQuery({
+    queryKey: ["task-refunds", taskId, "production"],
+    queryFn: () => listPaymentRefunds({ q: taskId, limit: 5, environment: "production" }),
+    enabled: isValidTaskId && hasPermission("payment.view"),
+  });
+
+  const { data: developmentRefundsData } = useQuery({
+    queryKey: ["task-refunds", taskId, "development"],
+    queryFn: () => listPaymentRefunds({ q: taskId, limit: 5, environment: "development" }),
+    enabled: isValidTaskId && hasPermission("payment.view"),
+    retry: false,
   });
 
 
@@ -413,20 +434,40 @@ export default function TaskDetailsPage() {
         : false,
   });
   const applications = applicationsData?.data || [];
-  const payouts = payoutsData?.data || [];
-  const payoutStatus = payouts.find((p: any) => p.taskId === taskId || p.escrow?.taskId === taskId)?.status || task?.payoutStatus;
-  const transaction = transactionData?.data?.find(
-    (t: PaymentTransaction) =>
-      (t.taskId && String(t.taskId) === String(taskId)) ||
-      (t.escrowId && String(t.escrowId) === String(taskId)) ||
-      (t.id && String(t.id) === String((task as any)?.transactionId || (task as any)?.paymentTransactionId))
-  );
-  const payout = payouts.find((item) => {
+  const productionPayouts = productionPayoutsData?.data || [];
+  const developmentPayouts = developmentPayoutsData?.data || [];
+  const findTaskPayout = (items: PaymentPayout[]) => items.find((item) => {
     const linkedTaskId =
       item.links?.taskId ||
       (item as PaymentPayout & { escrow?: { taskId?: string } }).escrow?.taskId;
     return String(item.taskId || linkedTaskId || "") === String(taskId);
   });
+  const productionPayout = findTaskPayout(productionPayouts);
+  const developmentPayout = findTaskPayout(developmentPayouts);
+  const taskPaymentIdentifiers = task as
+    | (Task & { transactionId?: string; paymentTransactionId?: string })
+    | undefined;
+  const taskTransactionId =
+    taskPaymentIdentifiers?.transactionId ||
+    taskPaymentIdentifiers?.paymentTransactionId;
+  const matchesTask = (t: PaymentTransaction) =>
+    Boolean(
+      (t.taskId && String(t.taskId) === String(taskId)) ||
+      (t.escrowId && String(t.escrowId) === String(taskId)) ||
+      (t.id && String(t.id) === String(taskTransactionId))
+    );
+  const productionTransaction = productionTransactionData?.data?.find(matchesTask);
+  const developmentTransaction = developmentTransactionData?.data?.find(matchesTask);
+  const paymentEnvironment =
+    productionTransaction || (!developmentTransaction && productionPayout)
+      ? "production"
+      : developmentTransaction || developmentPayout
+        ? "development"
+        : "production";
+  const refundsData = paymentEnvironment === "development" ? developmentRefundsData : productionRefundsData;
+  const transaction = paymentEnvironment === "development" ? developmentTransaction : productionTransaction;
+  const payout = paymentEnvironment === "development" ? developmentPayout : productionPayout;
+  const payoutStatus = payout?.status || task?.payoutStatus;
   const totalAmountPaid = transaction?.amountInRupees;
   const actualWorkCost = transaction?.taskAmount;
   const customerTaxAmount = transaction?.customerTaxAmount;
@@ -1040,6 +1081,11 @@ export default function TaskDetailsPage() {
                   <div>
                     <CardTitle>Financial Breakdown</CardTitle>
                     <CardDescription>Key amounts for this work</CardDescription>
+                    {paymentEnvironment === "development" && (
+                      <Badge variant="outline" className="mt-2">
+                        Development data
+                      </Badge>
+                    )}
                   </div>
                 </div>
               </CardHeader>
