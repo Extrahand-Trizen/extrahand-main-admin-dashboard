@@ -670,17 +670,19 @@ export default function KycReviewsPage() {
                           </span>
                         </TableCell>
                         <TableCell className="text-right" onClick={(e) => e.stopPropagation()}>
-                          {isSuperAdmin ? (
-                            <Button
-                              size="sm"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                setSelectedRow(row);
-                              }}
-                            >
-                              <Eye className="mr-2 h-4 w-4" />
-                              Review
-                            </Button>
+                          {isAllReviewsRole(user?.role, isSuperAdmin) ? (
+                            <div className="flex justify-end gap-2">
+                              <Button
+                                size="sm"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  setSelectedRow(row);
+                                }}
+                              >
+                                <Eye className="mr-2 h-4 w-4" />
+                                Review
+                              </Button>
+                            </div>
                           ) : !row.claimedBy ? (
                             isOperationsRole(user?.role) ? (
                               <Button
