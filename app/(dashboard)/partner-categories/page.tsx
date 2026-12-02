@@ -247,7 +247,7 @@ export default function PartnerCategoriesPage() {
                   {creating ? 'Add category' : draft.label || 'Edit category'}
                 </h2>
                 <p className="text-xs text-gray-500">
-                  Saved changes become available in partner onboarding and category requests.
+                  Saved changes apply to partner onboarding and category requests; existing partner profiles are unchanged.
                 </p>
               </div>
               {!creating && selectedCategory && (
@@ -294,13 +294,30 @@ export default function PartnerCategoriesPage() {
                   </div>
                   <div className="space-y-2">
                     {draft.skills.map((skill, index) => (
-                      <Input
-                        key={`${skill.id}-${index}`}
-                        aria-label={`Skill ${index + 1}`}
-                        value={skill.label}
-                        onChange={(event) => updateSkill(index, { label: event.target.value })}
-                        placeholder="Skill name"
-                      />
+                      <div key={`${skill.id}-${index}`} className="flex items-center gap-2">
+                        <Input
+                          aria-label={`Skill ${index + 1}`}
+                          value={skill.label}
+                          onChange={(event) => updateSkill(index, { label: event.target.value })}
+                          placeholder="Skill name"
+                        />
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="icon"
+                          aria-label={`Remove ${skill.label}`}
+                          title={`Remove ${skill.label}`}
+                          disabled={draft.skills.length <= 1}
+                          onClick={() =>
+                            setDraft((current) => ({
+                              ...current,
+                              skills: current.skills.filter((_, skillIndex) => skillIndex !== index),
+                            }))
+                          }
+                        >
+                          <X className="h-4 w-4" />
+                        </Button>
+                      </div>
                     ))}
                   </div>
                   <div className="mt-3 grid gap-2 sm:grid-cols-[1fr_auto]">

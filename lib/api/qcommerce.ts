@@ -74,7 +74,7 @@ export async function assignQcommerceHelper(
     helperProfileId: string;
     helperName?: string;
     helperPhone?: string;
-    role?: 'helper' | 'partner';
+    role?: 'partner';
   }
 ): Promise<ApiResponse<QcommerceOrder>> {
   return apiRequest<ApiResponse<QcommerceOrder>>(
