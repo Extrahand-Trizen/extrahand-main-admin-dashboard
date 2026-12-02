@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Check, Eye, ExternalLink, ImageIcon, Search, XCircle, ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, Loader2 } from "lucide-react";
+import { Check, Eye, ExternalLink, Search, XCircle, ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -67,19 +67,28 @@ function KycImage({ url, label }: { url: string; label: string }) {
   const [loaded, setLoaded] = useState(false);
   const [error, setError] = useState(false);
 
+  if (error) return null;
+
   return (
-    <div className="relative h-72 w-full bg-gray-50 flex items-center justify-center rounded-b-lg overflow-hidden">
-      {!loaded && !error && (
-        <div className="absolute inset-0 flex items-center justify-center bg-gray-50">
-          <Loader2 className="h-6 w-6 animate-spin text-amber-500" />
-        </div>
-      )}
-      {error ? (
-        <div className="flex h-72 w-full flex-col items-center justify-center gap-2 bg-gray-100 text-sm text-gray-400">
-          <ImageIcon className="h-8 w-8 opacity-40" />
-          <p>Image unavailable — click to open in new tab</p>
-        </div>
-      ) : (
+    <a
+      href={url}
+      target="_blank"
+      rel="noreferrer"
+      className="group overflow-hidden rounded-lg border border-gray-200 bg-gray-50 transition-shadow hover:shadow-md"
+    >
+      <div className="flex items-center justify-between border-b border-gray-200 bg-white px-3 py-2">
+        <span className="text-sm font-medium text-gray-700">{label}</span>
+        <span className="flex items-center gap-1 text-xs text-gray-400 opacity-0 transition-opacity group-hover:opacity-100">
+          <ExternalLink className="h-3 w-3" />
+          Open
+        </span>
+      </div>
+      <div className="relative flex h-72 w-full items-center justify-center overflow-hidden rounded-b-lg bg-gray-50">
+        {!loaded && (
+          <div className="absolute inset-0 flex items-center justify-center bg-gray-50">
+            <Loader2 className="h-6 w-6 animate-spin text-amber-500" />
+          </div>
+        )}
         <img
           src={url}
           alt={label}
@@ -87,8 +96,8 @@ function KycImage({ url, label }: { url: string; label: string }) {
           onLoad={() => setLoaded(true)}
           onError={() => setError(true)}
         />
-      )}
-    </div>
+      </div>
+    </a>
   );
 }
 
@@ -289,22 +298,11 @@ function ReviewDialog({
               ) : (
                 <div className="grid gap-4 md:grid-cols-2">
                   {documents.map((document) => (
-                    <a
+                    <KycImage
                       key={document.url}
-                      href={document.url}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="group overflow-hidden rounded-lg border border-gray-200 bg-gray-50 transition-shadow hover:shadow-md"
-                    >
-                      <div className="flex items-center justify-between border-b border-gray-200 bg-white px-3 py-2">
-                        <span className="text-sm font-medium text-gray-700">{document.label}</span>
-                        <span className="flex items-center gap-1 text-xs text-gray-400 opacity-0 transition-opacity group-hover:opacity-100">
-                          <ExternalLink className="h-3 w-3" />
-                          Open
-                        </span>
-                      </div>
-                      <KycImage url={document.url} label={document.label} />
-                    </a>
+                      url={document.url}
+                      label={document.label}
+                    />
                   ))}
                 </div>
               )}
