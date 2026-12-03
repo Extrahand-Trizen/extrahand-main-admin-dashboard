@@ -153,6 +153,11 @@ function localDateString(): string {
   return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
 }
 
+function getServiceDisplayName(categorySlug: string, name: string): string {
+  if (categorySlug !== "hourly-helper") return name;
+  return name.replace(/^Helper(?=\s|$)/i, "ExtraHand Assist");
+}
+
 export function CreateOperationsBookingDialog() {
   const queryClient = useQueryClient();
   const [open, setOpen] = useState(false);
@@ -329,6 +334,7 @@ export function CreateOperationsBookingDialog() {
           categorySlug: category.slug,
           categoryName: category.name,
           service,
+          displayName: getServiceDisplayName(category.slug, service.name),
           key: `${category.slug}::${service.slug}`,
           price: service.offerPrice > 0 ? service.offerPrice : service.basePrice,
         })),
@@ -338,7 +344,7 @@ export function CreateOperationsBookingDialog() {
   const normalizedServiceSearch = serviceSearch.trim().toLowerCase();
   const visibleServiceOptions = serviceOptions.filter((option) =>
     !normalizedServiceSearch ||
-    option.service.name.toLowerCase().includes(normalizedServiceSearch) ||
+    option.displayName.toLowerCase().includes(normalizedServiceSearch) ||
     option.categoryName.toLowerCase().includes(normalizedServiceSearch),
   );
   const totalDuration = selectedServiceOptions.reduce(
@@ -802,7 +808,7 @@ export function CreateOperationsBookingDialog() {
                                       checked={selectedServices.includes(option.key)}
                                       onChange={() => toggleService(option.key)}
                                     />
-                                    <span className="flex-1">{option.service.name}</span>
+                                    <span className="flex-1">{option.displayName}</span>
                                     <span className="text-gray-500">
                                       ₹{Number(option.price || 0).toLocaleString("en-IN")} · {option.service.durationMinutes} min
                                     </span>
