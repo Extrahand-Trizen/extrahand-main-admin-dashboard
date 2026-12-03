@@ -843,8 +843,15 @@ export default function TaskDetailsPage() {
         </Link>
         <Card>
           <CardContent className="py-8">
-            <div className="text-center text-red-600">
-              Failed to load works details. Please try again.
+            <div className="space-y-4 text-center text-red-600">
+              <p>
+                {taskError instanceof Error
+                  ? taskError.message
+                  : "Work details could not be found or loaded."}
+              </p>
+              <Button variant="outline" onClick={() => void refetch()}>
+                Try again
+              </Button>
             </div>
           </CardContent>
         </Card>

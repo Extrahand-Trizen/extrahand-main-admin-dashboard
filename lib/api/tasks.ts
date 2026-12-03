@@ -59,7 +59,11 @@ export async function listApplications(filters?: {
  * Get task by ID
  */
 export async function getTask(taskId: string): Promise<ApiResponse<Task>> {
-  return apiRequest<ApiResponse<Task>>(`/api/v1/tasks/${taskId}`);
+  return apiRequest<ApiResponse<Task>>(
+    `/api/v1/tasks/${encodeURIComponent(taskId)}`,
+    {},
+    { throwOnError: true },
+  );
 }
 
 export interface TaskAssignmentHistory {
