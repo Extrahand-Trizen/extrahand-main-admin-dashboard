@@ -57,6 +57,7 @@ export interface AadhaarWhatsAppNotificationHistoryItem {
   templateId: string;
   templateName: string;
   templateLanguage: string;
+  campaignId?: string | null;
   sentBy: { userId: string; name: string; email: string };
   dilogMessageId: string | null;
   metaMessageId: string | null;
@@ -72,6 +73,35 @@ export interface AadhaarWhatsAppNotificationHistoryItem {
   failureReason: string | null;
   statusRefreshError?: string;
 }
+
+export type AadhaarWhatsAppCampaignRecipient = {
+  userId: string;
+  userName: string;
+  phoneNumber: string;
+  status: "pending" | "sending" | "accepted" | "sent" | "delivered" | "read" | "failed" | "unknown";
+  notificationId: string | null;
+  failureReason: string | null;
+  submittedAt: string | null;
+};
+
+export type AadhaarWhatsAppCampaign = {
+  id: string;
+  templateId: string;
+  templateName: string;
+  templateLanguage: string;
+  createdBy: { userId: string; name: string; email: string };
+  createdAt: string;
+  updatedAt: string;
+  counts: {
+    total: number;
+    accepted: number;
+    failed: number;
+    unknown: number;
+    pending: number;
+    delivered: number;
+  };
+  recipients?: AadhaarWhatsAppCampaignRecipient[];
+};
 
 export interface AadhaarWhatsAppBulkSendResult {
   batchId: string;
@@ -232,7 +262,8 @@ export async function sendAadhaarWhatsAppNotification(input: {
   templateId: string;
   variables: Record<string, string>;
   idempotencyKey: string;
-  allowPendingResend?: boolean;
+  campaignId?: string;
+  expectedPhone?: string;
 }): Promise<{
   success: boolean;
   data: {
@@ -253,7 +284,8 @@ export async function sendAadhaarWhatsAppNotification(input: {
       templateId: input.templateId,
       variables: input.variables,
       idempotencyKey: input.idempotencyKey,
-      allowPendingResend: input.allowPendingResend,
+      campaignId: input.campaignId,
+      expectedPhone: input.expectedPhone,
     }),
   });
   return requireSuccess(response, "Failed to send Aadhaar WhatsApp notification");
@@ -264,6 +296,7 @@ export async function sendAadhaarWhatsAppNotificationsBulk(input: {
   expectedPhones: Record<string, string>;
   templateId: string;
   batchId: string;
+  campaignId: string;
 }): Promise<{ success: boolean; data: AadhaarWhatsAppBulkSendResult }> {
   const response = await apiRequest<{
     success: boolean;
@@ -274,6 +307,63 @@ export async function sendAadhaarWhatsAppNotificationsBulk(input: {
     body: JSON.stringify(input),
   });
   return requireSuccess(response, "Failed to send Aadhaar WhatsApp notifications");
+}
+
+export async function createAadhaarWhatsAppCampaign(input: {
+  campaignId: string;
+  templateId: string;
+  recipients: Array<{ userId: string; userName: string; phoneNumber: string }>;
+}): Promise<AadhaarWhatsAppCampaign> {
+  const response = await apiRequest<{
+    success: boolean;
+    data: AadhaarWhatsAppCampaign;
+    error?: string;
+  }>("/api/v1/aadhaar-followups/whatsapp/campaigns", {
+    method: "POST",
+    body: JSON.stringify(input),
+  });
+  const result = requireSuccess(response, "Failed to create Aadhaar WhatsApp campaign");
+  if (!result.data?.id || !result.data.counts) {
+    throw new Error("Admin service returned an invalid Aadhaar WhatsApp campaign");
+  }
+  return result.data;
+}
+
+export async function listAadhaarWhatsAppCampaigns(
+  page = 1,
+  limit = 20,
+): Promise<{
+  data: AadhaarWhatsAppCampaign[];
+  pagination: { page: number; limit: number; total: number; pages: number };
+}> {
+  const response = await apiRequest<{
+    success: boolean;
+    data: AadhaarWhatsAppCampaign[];
+    pagination: { page: number; limit: number; total: number; pages: number };
+    error?: string;
+  } | null>(`/api/v1/aadhaar-followups/whatsapp/campaigns?page=${page}&limit=${limit}`);
+  const result = requireSuccess(response, "Failed to load Aadhaar WhatsApp campaigns");
+  if (!Array.isArray(result.data) || !result.pagination) {
+    throw new Error("Admin service returned invalid Aadhaar WhatsApp campaigns");
+  }
+  return { data: result.data, pagination: result.pagination };
+}
+
+export async function getAadhaarWhatsAppCampaign(
+  campaignId: string,
+): Promise<AadhaarWhatsAppCampaign> {
+  const response = await apiRequest<{
+    success: boolean;
+    data: AadhaarWhatsAppCampaign;
+    error?: string;
+  } | null>(
+    `/api/v1/aadhaar-followups/whatsapp/campaigns/${encodeURIComponent(campaignId)}`,
+  );
+  const result = requireSuccess(response, "Failed to load Aadhaar WhatsApp campaign");
+  if (!Array.isArray(result.data?.recipients)) {
+    throw new Error("Admin service returned invalid Aadhaar WhatsApp campaign recipients");
+  }
+  return result.data;
 }
 
 export async function listAadhaarWhatsAppHistory(

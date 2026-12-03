@@ -21,6 +21,7 @@ import {
   Search,
   Mail,
   Wallet,
+  CreditCard,
 } from "lucide-react";
 import {
   Card,
@@ -49,6 +50,7 @@ import { PaymentPayout, PaymentTransaction, PaymentRefund, Task } from "@/types"
 import AssignHelperModal from "@/components/assign-helper-modal";
 import { TaskProgressCard } from "@/components/task-progress-card";
 import { BookNowDispatchLogCard } from "@/components/book-now-dispatch-log-card";
+import { LinkOperationsBookingPaymentDialog } from "@/components/link-operations-booking-payment-dialog";
 import { unassignHelper } from "@/lib/api/tasks";
 import { usePermissions } from "@/lib/hooks/usePermissions";
 import { useAuth } from "@/lib/hooks/useAuth";
@@ -155,6 +157,7 @@ export default function TaskDetailsPage() {
   });
   const [applicationsPage, setApplicationsPage] = useState(1);
   const [assignModalOpen, setAssignModalOpen] = useState(false);
+  const [paymentLinkOrderId, setPaymentLinkOrderId] = useState<string | null>(null);
   const {
     data: taskData,
     isLoading: taskLoading,
@@ -873,6 +876,30 @@ export default function TaskDetailsPage() {
                   {task.description}
                 </p>
               </div>
+              {(task.serviceIncludes?.length || task.serviceNotIncludes?.length) ? (
+                <div className="grid gap-4 sm:grid-cols-2">
+                  {task.serviceIncludes?.length ? (
+                    <div>
+                      <Label className="text-sm font-medium text-gray-700">Included</Label>
+                      <ul className="mt-1 list-disc space-y-1 pl-5 text-sm text-gray-900">
+                        {task.serviceIncludes.map((item, index) => (
+                          <li key={`included-${index}`}>{item}</li>
+                        ))}
+                      </ul>
+                    </div>
+                  ) : null}
+                  {task.serviceNotIncludes?.length ? (
+                    <div>
+                      <Label className="text-sm font-medium text-gray-700">Not included</Label>
+                      <ul className="mt-1 list-disc space-y-1 pl-5 text-sm text-gray-900">
+                        {task.serviceNotIncludes.map((item, index) => (
+                          <li key={`not-included-${index}`}>{item}</li>
+                        ))}
+                      </ul>
+                    </div>
+                  ) : null}
+                </div>
+              ) : null}
               <div className="grid gap-4 sm:grid-cols-2">
                 <div>
                   <Label className="text-sm font-medium text-gray-700">
@@ -1033,14 +1060,31 @@ export default function TaskDetailsPage() {
           {(isSuperAdmin || isOperationsRole(user?.role)) && (
             <Card>
               <CardHeader>
-                <div className="flex items-center gap-3">
-                  <div className="flex h-10 w-10 items-center justify-center rounded-full bg-emerald-100 text-emerald-700">
-                    <Wallet className="h-5 w-5" />
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div className="flex items-center gap-3">
+                    <div className="flex h-10 w-10 items-center justify-center rounded-full bg-emerald-100 text-emerald-700">
+                      <Wallet className="h-5 w-5" />
+                    </div>
+                    <div>
+                      <CardTitle>Financial Breakdown</CardTitle>
+                      <CardDescription>Key amounts for this work</CardDescription>
+                    </div>
                   </div>
-                  <div>
-                    <CardTitle>Financial Breakdown</CardTitle>
-                    <CardDescription>Key amounts for this work</CardDescription>
-                  </div>
+                  {hasPermission("task.update") &&
+                    task.operationsCreated === true &&
+                    task.operationsPaymentStatus === "pending" &&
+                    task.bookingOrderId && (
+                      <Button
+                        size="sm"
+                        onClick={() =>
+                          task.bookingOrderId &&
+                          setPaymentLinkOrderId(task.bookingOrderId)
+                        }
+                      >
+                        <CreditCard className="mr-2 h-4 w-4" />
+                        Add payment ID
+                      </Button>
+                    )}
                 </div>
               </CardHeader>
               <CardContent>
@@ -1822,6 +1866,13 @@ export default function TaskDetailsPage() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+      {paymentLinkOrderId && (
+        <LinkOperationsBookingPaymentDialog
+          key={paymentLinkOrderId}
+          orderId={paymentLinkOrderId}
+          onClose={() => setPaymentLinkOrderId(null)}
+        />
+      )}
     </div>
   );
 }

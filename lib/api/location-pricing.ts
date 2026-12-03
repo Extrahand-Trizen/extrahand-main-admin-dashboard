@@ -112,6 +112,12 @@ export function searchLocations(query: string) {
   return apiRequest<ApiEnvelope<GoogleLocationResult[]>>(`/api/v1/location-pricing/location-search?query=${encodeURIComponent(query)}`);
 }
 
+export function getGooglePlaceDetails(placeId: string) {
+  return apiRequest<ApiEnvelope<GoogleLocationResult>>(
+    `/api/v1/location-pricing/google-place-details?placeId=${encodeURIComponent(placeId)}`,
+  );
+}
+
 export function ensureGoogleLocation(body: GoogleLocationResult) {
   return apiRequest<ApiEnvelope<LocationRecord>>('/api/v1/location-pricing/ensure-google-location', {
     method: 'POST',

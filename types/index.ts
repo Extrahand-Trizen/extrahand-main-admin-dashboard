@@ -224,6 +224,8 @@ export interface Task {
   taskId: string;
   title: string;
   description: string;
+  serviceIncludes?: string[];
+  serviceNotIncludes?: string[];
   category: string;
   categorySlug?: string;
   categoryLabel?: string;
@@ -270,6 +272,9 @@ export interface Task {
   partnerUid?: string | null;
   postedBy?: 'customer' | 'team';
   isTeamPosted?: boolean;
+  operationsCreated?: boolean;
+  operationsPaymentStatus?: 'pending' | 'paid';
+  bookingOrderId?: string;
   scheduledDate?: string;
   dateOption?: string;
   timeSlot?: string;
@@ -494,6 +499,25 @@ export interface PaymentRefund {
   };
 }
 
+export interface PaymentRefundFollowUp {
+  id: string;
+  bookingOrderId: string;
+  bookingItemId?: string;
+  taskId?: string;
+  taskTitle?: string;
+  customerUid?: string;
+  customerName?: string;
+  customerPhone?: string;
+  postedBy: 'customer' | 'team_member';
+  teamMemberId?: string;
+  teamMemberName?: string;
+  serviceName: string;
+  serviceAmount: number;
+  refundError?: string;
+  occurredAt?: string;
+  updatedAt?: string;
+}
+
 export interface PaymentRefundDetails {
   refund: {
     refundId: string;
@@ -604,7 +628,8 @@ export interface AdminNotification {
   type:
     | 'aadhaar_verification_failed'
     | 'aadhaar_verification_under_review'
-    | 'task_posted';
+    | 'task_posted'
+    | 'customer_booking_cancelled';
   title: string;
   message: string;
   linkUrl?: string;
@@ -731,7 +756,7 @@ export interface TaskFilters {
   assignedTo?: string;
   postedBy?: 'customer' | 'team';
   bookingSource?: string;
-  paymentType?: string; // 'paid' | 'free_coupon' | 'all'
+  paymentType?: string; // 'paid' | 'pending' | 'free_coupon' | 'all'
   scheduledDateFrom?: string;
   scheduledDateTo?: string;
   createdFrom?: string;

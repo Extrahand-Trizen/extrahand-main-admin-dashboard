@@ -86,6 +86,13 @@ const navigation: Array<{
     icon: BellRing,
     operationsAdminOrSuperAdmin: true,
   },
+  {
+    name: 'Refund Follow-ups',
+    href: '/payments/pending-refunds',
+    icon: CreditCard,
+    permission: 'payment.list',
+    operationsAdminOrSuperAdmin: true,
+  },
 ];
 
 const paymentItems = [

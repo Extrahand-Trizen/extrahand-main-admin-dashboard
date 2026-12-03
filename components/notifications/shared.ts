@@ -17,6 +17,7 @@ export const APP_ICONS: Record<BroadcastApp, React.ComponentType<{ className?: s
 };
 
 export const STATUS_BADGES: Record<BroadcastStatus, { label: string; variant: BadgeProps["variant"] }> = {
+  queued: { label: "Queued", variant: "outline" },
   scheduled: { label: "Scheduled", variant: "outline" },
   sending: { label: "Sending", variant: "warning" },
   sent: { label: "Sent", variant: "success" },
@@ -41,16 +42,28 @@ export function toRecipient(user: User): SelectedRecipient | null {
 }
 
 /** Selected broadcasts must count stored IDs, not the worker's later audienceSize. */
-export function recipientCount(row: NotificationBroadcast): number {
+export function recipientCount(row: NotificationBroadcast): number | null {
   if (row.recipientType === "selected" && Array.isArray(row.userIds) && row.userIds.length > 0) {
     return row.userIds.length;
   }
-  return row.recipientCount ?? 0;
+  return row.recipientCount;
+}
+
+export function recipientCountLabel(row: NotificationBroadcast): string {
+  const count = recipientCount(row);
+  return count === null ? "Calculating..." : count.toLocaleString("en-IN");
 }
 
 export function recipientSummary(row: NotificationBroadcast): string {
   const count = recipientCount(row);
-  return row.recipientType === "selected"
-    ? `${count.toLocaleString("en-IN")} selected user${count === 1 ? "" : "s"}`
-    : "All Users";
+  if (row.recipientType === "selected") {
+    const selectedCount = count ?? 0;
+    return `${selectedCount.toLocaleString("en-IN")} selected user${selectedCount === 1 ? "" : "s"}`;
+  }
+  if (row.recipientType === "location") {
+    return row.audienceFilter?.city
+      ? `Location: ${row.audienceFilter.city}`
+      : "Location users";
+  }
+  return "All Users";
 }

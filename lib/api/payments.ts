@@ -5,6 +5,7 @@ import {
   PaymentOverview,
   PaymentPayout,
   PaymentRefund,
+  PaymentRefundFollowUp,
   PaymentRefundDetails,
   PaymentTransaction,
 } from '@/types';
@@ -129,6 +130,23 @@ export async function listPaymentRefunds(filters?: {
   const query = params.toString();
   return apiRequest<PaymentListResponse<PaymentRefund>>(
     `/api/v1/payments/refunds${query ? `?${query}` : ''}`
+  );
+}
+
+export async function listPendingRefundFollowUps(filters?: {
+  q?: string;
+  postedBy?: 'customer' | 'team_member';
+  limit?: number;
+  offset?: number;
+}): Promise<ApiResponse<PaymentRefundFollowUp[]>> {
+  const params = new URLSearchParams();
+  if (filters?.q) params.append('q', filters.q);
+  if (filters?.postedBy) params.append('postedBy', filters.postedBy);
+  if (filters?.limit) params.append('limit', String(filters.limit));
+  if (filters?.offset) params.append('offset', String(filters.offset));
+  const query = params.toString();
+  return apiRequest<ApiResponse<PaymentRefundFollowUp[]>>(
+    `/api/v1/payments/refund-follow-ups${query ? `?${query}` : ''}`
   );
 }
 

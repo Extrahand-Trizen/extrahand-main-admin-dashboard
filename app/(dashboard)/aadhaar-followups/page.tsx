@@ -70,6 +70,7 @@ import {
   updateKycFollowUp,
 } from "@/lib/api/kyc-reviews";
 import {
+  createAadhaarWhatsAppCampaign,
   getAadhaarWhatsAppRecipient,
   getAadhaarWhatsAppTemplate,
   listAadhaarWhatsAppHistory,
@@ -880,11 +881,15 @@ export default function AadhaarFollowUpsPage() {
 
   const queryClient = useQueryClient();
 
-  const clearSelection = () => {
+  const resetSelectionScope = () => {
     selectionRequestId.current += 1;
-    setSelectedRows([]);
     setSelectedEligibleCount(null);
     setIsSelectingAll(false);
+  };
+
+  const clearSelection = () => {
+    resetSelectionScope();
+    setSelectedRows([]);
   };
 
   // Debounce search input — don't hammer the API on every keystroke
@@ -910,17 +915,17 @@ export default function AadhaarFollowUpsPage() {
 
   // Reset to page 1 when filters change
   const handleStatusFilter = (v: string) => {
-    clearSelection();
+    resetSelectionScope();
     setStatusFilter(v);
     setPage(1);
   };
   const handleSortOrder = (v: "newest" | "oldest") => {
-    clearSelection();
+    resetSelectionScope();
     setSortOrder(v);
     setPage(1);
   };
   const handleSearch = (v: string) => {
-    clearSelection();
+    resetSelectionScope();
     setSearch(v);
     setPage(1);
   };
@@ -1024,18 +1029,14 @@ export default function AadhaarFollowUpsPage() {
     (item) =>
       item.active &&
       item.sendStatus === "accepted" &&
-      item.deliveryStatus === "sent" &&
-      Boolean(item.dilogMessageId) &&
-      !item.statusRefreshError,
+      item.deliveryStatus === "sent",
   );
   const activeUnresolvedNotification = historyQuery.data?.find(
     (item) =>
       item.active &&
       !(
         item.sendStatus === "accepted" &&
-        item.deliveryStatus === "sent" &&
-        Boolean(item.dilogMessageId) &&
-        !item.statusRefreshError
+        item.deliveryStatus === "sent"
       ),
   );
   const selectedTemplate = selectedTemplateQuery.data;
@@ -1074,7 +1075,29 @@ export default function AadhaarFollowUpsPage() {
   }, [selectedTemplate, currentSendRow, templateVariables]);
 
   const sendWhatsAppMutation = useMutation({
-    mutationFn: sendAadhaarWhatsAppNotification,
+    mutationFn: async (input: {
+      userId: string;
+      templateId: string;
+      variables: Record<string, string>;
+      idempotencyKey: string;
+      campaignId: string;
+      userName: string;
+      phoneNumber: string;
+    }) => {
+      await createAadhaarWhatsAppCampaign({
+        campaignId: input.campaignId,
+        templateId: input.templateId,
+        recipients: [{
+          userId: input.userId,
+          userName: input.userName,
+          phoneNumber: input.phoneNumber,
+        }],
+      });
+      return sendAadhaarWhatsAppNotification({
+        ...input,
+        expectedPhone: input.phoneNumber,
+      });
+    },
     onSuccess: (result) => {
       const notification = result.data.notification;
       if (notification.sendStatus === "unknown") {
@@ -1088,6 +1111,7 @@ export default function AadhaarFollowUpsPage() {
       setSelectedTemplateId("");
       setTemplateVariables({});
       queryClient.invalidateQueries({ queryKey: ["aadhaar-whatsapp-history", notification.userId] });
+      queryClient.invalidateQueries({ queryKey: ["aadhaar-whatsapp-campaign-history"] });
     },
     onError: (error: Error) => toast.error(error.message || "Failed to send WhatsApp notification"),
   });
@@ -1107,6 +1131,16 @@ export default function AadhaarFollowUpsPage() {
         failed: 0,
         results: [],
       };
+
+      await createAadhaarWhatsAppCampaign({
+        campaignId: input.batchId,
+        templateId: input.templateId,
+        recipients: input.rows.map((row) => ({
+          userId: row.userId,
+          userName: row.userName,
+          phoneNumber: expectedWhatsAppPhone(row.userPhone),
+        })),
+      });
 
       for (let batchIndex = 0; batchIndex < totalBatches; batchIndex += 1) {
         const start = batchIndex * MAX_BULK_WHATSAPP_RECIPIENTS;
@@ -1133,6 +1167,7 @@ export default function AadhaarFollowUpsPage() {
             ),
             templateId: input.templateId,
             batchId: chunkBatchId,
+            campaignId: input.batchId,
           });
           aggregate.accepted += response.data.accepted;
           aggregate.unknown += response.data.unknown;
@@ -1167,6 +1202,7 @@ export default function AadhaarFollowUpsPage() {
       setBulkSendResult(response);
       setBulkSendProgress(null);
       queryClient.invalidateQueries({ queryKey: ["aadhaar-whatsapp-history"] });
+      queryClient.invalidateQueries({ queryKey: ["aadhaar-whatsapp-campaign-history"] });
       if (response.unknown > 0 || response.failed > 0) {
         toast.warning(
           `Bulk send completed: ${response.accepted} accepted, ${response.unknown} outcome(s) unknown, ${response.failed} failed.`,
@@ -1239,6 +1275,7 @@ export default function AadhaarFollowUpsPage() {
     [selectedRows],
   );
   const toggleSelectedRow = (row: KycReviewRow, checked: boolean) => {
+    setSelectedEligibleCount(null);
     setSelectedRows((current) =>
       checked
         ? current.some((selected) => selected.userId === row.userId)
@@ -1252,11 +1289,6 @@ export default function AadhaarFollowUpsPage() {
     selectedEligibleCount > 0 &&
     selectedRows.length === selectedEligibleCount;
   const selectAllMatchingUsers = async (checked: boolean) => {
-    if (!checked) {
-      clearSelection();
-      return;
-    }
-
     const requestId = selectionRequestId.current + 1;
     selectionRequestId.current = requestId;
     setIsSelectingAll(true);
@@ -1270,12 +1302,28 @@ export default function AadhaarFollowUpsPage() {
       });
       if (selectionRequestId.current !== requestId) return;
 
-      const eligibleRows = allRows.filter((row) => validWhatsAppPhone(row.userPhone));
-      setSelectedRows(eligibleRows);
-      setSelectedEligibleCount(eligibleRows.length);
-      if (eligibleRows.length === 0) {
-        toast.info("No matching users have a valid WhatsApp phone number.");
+      if (!checked) {
+        const matchingIds = new Set(allRows.map((row) => row.userId));
+        setSelectedRows((current) =>
+          current.filter((row) => !matchingIds.has(row.userId)),
+        );
+        setSelectedEligibleCount(null);
+        return;
       }
+
+      const eligibleRows = allRows.filter((row) => validWhatsAppPhone(row.userPhone));
+      if (eligibleRows.length === 0) {
+        setSelectedEligibleCount(null);
+        toast.info("No matching users have a valid WhatsApp phone number.");
+        return;
+      }
+      const existingIds = new Set(selectedRows.map((row) => row.userId));
+      const mergedRows = [
+        ...selectedRows,
+        ...eligibleRows.filter((row) => !existingIds.has(row.userId)),
+      ];
+      setSelectedRows(mergedRows);
+      setSelectedEligibleCount(mergedRows.length);
     } catch (error) {
       if (selectionRequestId.current === requestId) {
         toast.error(
@@ -1351,12 +1399,20 @@ export default function AadhaarFollowUpsPage() {
             </p>
           </div>
         </div>
-        <Badge
-          variant="outline"
-          className="w-fit shrink-0 border-amber-200 bg-amber-50 text-amber-800"
-        >
-          Aadhaar verification queue
-        </Badge>
+        <div className="flex shrink-0 flex-wrap items-center gap-2">
+          <Badge
+            variant="outline"
+            className="w-fit border-amber-200 bg-amber-50 text-amber-800"
+          >
+            Aadhaar verification queue
+          </Badge>
+          <Button asChild variant="outline">
+            <Link href="/aadhaar-followups/campaign-history">
+              <History className="mr-2 h-4 w-4" />
+              Campaign history
+            </Link>
+          </Button>
+        </div>
       </header>
 
       {/* Filters */}
@@ -1421,6 +1477,18 @@ export default function AadhaarFollowUpsPage() {
                   <span className="text-sm text-gray-600">
                     {selectedRows.length} selected
                   </span>
+                )}
+                {selectedRows.length > 0 && (
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    disabled={bulkSendWhatsAppMutation.isPending}
+                    onClick={clearSelection}
+                  >
+                    <XCircle className="mr-2 h-4 w-4" />
+                    Unselect all
+                  </Button>
                 )}
                 {isSelectingAll && (
                   <span role="status" className="text-sm text-gray-500">
@@ -1737,9 +1805,9 @@ export default function AadhaarFollowUpsPage() {
       >
         <DialogContent className="max-w-2xl">
           <DialogHeader>
-            <DialogTitle>Confirm Aadhaar WhatsApp follow-up</DialogTitle>
+            <DialogTitle>Confirm Aadhaar WhatsApp campaign</DialogTitle>
             <DialogDescription>
-              Sending a message does not change Aadhaar verification or follow-up status.
+              This one-recipient send is tracked as a campaign. It does not change Aadhaar verification or follow-up status.
             </DialogDescription>
           </DialogHeader>
           {sendRow && (
@@ -1772,7 +1840,7 @@ export default function AadhaarFollowUpsPage() {
                 </p>
               ) : activeSentNotification ? (
                 <p role="alert" className="rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
-                  The previous message was sent, but delivery is not confirmed. Resending may cause the user to receive both messages.
+                  The previous message is marked sent. You can send another template without waiting for delivery confirmation; the user may receive both if the first message is still in transit.
                 </p>
               ) : activeUnresolvedNotification ? (
                 <p role="alert" className="rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
@@ -1783,7 +1851,7 @@ export default function AadhaarFollowUpsPage() {
                 (item) => item.active && item.statusRefreshError,
               ) && (
                 <p role="alert" className="rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
-                  Could not confirm the active message status with Dilog. Sending is disabled until its status can be refreshed.
+                  Delivery status could not be refreshed. You can still send another template when the saved status is Sent.
                 </p>
               )}
               {templatesQuery.isLoading ? (
@@ -1920,9 +1988,6 @@ export default function AadhaarFollowUpsPage() {
                 historyQuery.isLoading ||
                 historyQuery.isError ||
                 Boolean(activeUnresolvedNotification) ||
-                historyQuery.data?.some(
-                  (item) => item.active && item.statusRefreshError,
-                ) ||
                 !selectedTemplate ||
                 selectedTemplateQuery.isError ||
                 sendWhatsAppMutation.isPending ||
@@ -1931,13 +1996,15 @@ export default function AadhaarFollowUpsPage() {
                 )
               }
               onClick={() => {
-                if (!sendRow || !selectedTemplate) return;
+                if (!sendRow || !selectedTemplate || !recipientQuery.data) return;
                 sendWhatsAppMutation.mutate({
                   userId: sendRow.userId,
                   templateId: selectedTemplate.id,
                   variables: effectiveTemplateVariables,
                   idempotencyKey: crypto.randomUUID(),
-                  allowPendingResend: Boolean(activeSentNotification),
+                  campaignId: crypto.randomUUID(),
+                  userName: currentSendRow?.userName || sendRow.userName,
+                  phoneNumber: recipientQuery.data.phoneNumber,
                 });
               }}
             >
@@ -1949,7 +2016,7 @@ export default function AadhaarFollowUpsPage() {
               {sendWhatsAppMutation.isPending
                 ? "Sending…"
                 : activeSentNotification
-                  ? "Resend anyway"
+                  ? "Send another template"
                   : "Confirm and send"}
             </Button>
           </DialogFooter>
@@ -1974,19 +2041,22 @@ export default function AadhaarFollowUpsPage() {
         <DialogContent className="max-w-2xl">
           <DialogHeader>
             <DialogTitle>
-              {bulkSendResult ? "Bulk WhatsApp send results" : "Confirm bulk Aadhaar WhatsApp follow-up"}
+              {bulkSendResult ? "Aadhaar WhatsApp campaign results" : "Confirm Aadhaar WhatsApp campaign"}
             </DialogTitle>
             <DialogDescription>
               {bulkSendResult
-                ? "Sending a WhatsApp message does not change Aadhaar verification or follow-up status."
-                : `This will send one approved template to ${selectedRows.length} selected user${selectedRows.length === 1 ? "" : "s"}. Template variables are filled from each user's profile.`}
+                ? "All batches are grouped under one campaign. Delivery status continues to update in Campaign history."
+                : `This creates one campaign for ${selectedRows.length} selected user${selectedRows.length === 1 ? "" : "s"} and sends it in batches of up to ${MAX_BULK_WHATSAPP_RECIPIENTS}. Template variables are filled from each user's profile.`}
             </DialogDescription>
           </DialogHeader>
 
           {bulkSendResult ? (
             <div className="space-y-3">
               <p className="text-sm font-medium">
-                {bulkSendResult.accepted} accepted · {bulkSendResult.unknown} unknown · {bulkSendResult.failed} failed
+                {bulkSendResult.total} total · {bulkSendResult.accepted} accepted · {bulkSendResult.unknown} unknown · {bulkSendResult.failed} failed
+              </p>
+              <p className="break-all text-xs text-gray-500">
+                Campaign ID: {bulkSendResult.batchId}
               </p>
               <div className="max-h-[55vh] space-y-2 overflow-y-auto">
                 {bulkSendResult.results.map((result) => {
@@ -1996,7 +2066,7 @@ export default function AadhaarFollowUpsPage() {
                       ? messageStatusLabel(result.notification)
                       : result.status === "unknown"
                         ? "Outcome unknown"
-                        : "Not sent";
+                        : "Failed";
                   return (
                     <div key={result.userId} className="rounded-md border p-3 text-sm">
                       <div className="flex items-center justify-between gap-2">
@@ -2132,6 +2202,16 @@ export default function AadhaarFollowUpsPage() {
           )}
 
           <DialogFooter>
+            {bulkSendResult ? (
+              <Button
+                type="button"
+                asChild
+              >
+                <Link href="/aadhaar-followups/campaign-history">
+            View campaign history
+                </Link>
+              </Button>
+            ) : null}
             {bulkSendResult ? (
               <Button
                 type="button"

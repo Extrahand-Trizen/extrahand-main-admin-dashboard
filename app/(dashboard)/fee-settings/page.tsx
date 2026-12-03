@@ -1,5 +1,6 @@
 import { Percent, Sparkles } from "lucide-react";
 import FeeSettingsTab from "../coupons/components/fee-settings-tab";
+import CancellationPolicySettings from "./CancellationPolicySettings";
 
 export default function FeeSettingsPage() {
   return (
@@ -15,15 +16,16 @@ export default function FeeSettingsPage() {
               <Sparkles className="h-3.5 w-3.5" /> Pricing configuration
             </p>
             <h1 className="text-2xl font-bold tracking-tight text-gray-950 sm:text-3xl">
-              GST &amp; Platform Fees
+              Pricing, Fees &amp; Cancellation
             </h1>
             <p className="mt-1 max-w-3xl text-sm leading-6 text-gray-600">
-              Configure GST and platform-fee rates for Bidding and Book Now categories.
+              Configure category fees and cancellation policies for customer bookings.
             </p>
           </div>
         </div>
       </header>
       <FeeSettingsTab />
+      <CancellationPolicySettings />
     </div>
   );
 }

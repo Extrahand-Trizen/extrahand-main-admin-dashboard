@@ -14,6 +14,7 @@ import {
   ChevronsRight,
   Briefcase,
   Send,
+  CreditCard,
   Calendar,
   RotateCcw,
 } from "lucide-react";
@@ -61,6 +62,8 @@ import { toast } from "sonner";
 import { ApiResponse, Task } from "@/types";
 import Link from "next/link";
 import { TableSkeleton } from "@/components/LoadingSkeleton";
+import { CreateOperationsBookingDialog } from "@/components/create-operations-booking-dialog";
+import { LinkOperationsBookingPaymentDialog } from "@/components/link-operations-booking-payment-dialog";
 
 const TASK_TIME_ZONE = "Asia/Kolkata";
 
@@ -182,6 +185,7 @@ export default function TasksPage() {
   const [page, setPage] = useState<number>(savedFilters?.page ?? 1);
   const [limit, setLimit] = useState<number>(savedFilters?.limit ?? 20);
   const [selectedTask, setSelectedTask] = useState<Task | null>(null);
+  const [paymentLinkOrderId, setPaymentLinkOrderId] = useState<string | null>(null);
   const [deleteAllTeamDialog, setDeleteAllTeamDialog] = useState<{
     open: boolean;
     reason: string;
@@ -497,9 +501,13 @@ export default function TasksPage() {
       // If task has isFreeCoupon enriched from server:
       if (typeof task.isFreeCoupon === 'boolean') {
         if (paymentTypeFilter === 'free_coupon') return task.isFreeCoupon;
-        if (paymentTypeFilter === 'paid') return !task.isFreeCoupon;
+        if (paymentTypeFilter === 'pending') return task.operationsPaymentStatus === 'pending';
+        if (paymentTypeFilter === 'paid') {
+          return !task.isFreeCoupon && task.operationsPaymentStatus !== 'pending';
+        }
         return true;
       }
+      if (paymentTypeFilter === 'pending') return task.operationsPaymentStatus === 'pending';
       // Fallback if isFreeCoupon not directly present:
       const slug = String(task.categorySlug || '').trim().toLowerCase();
       const cat = String(task.category || '').trim().toLowerCase();
@@ -525,7 +533,9 @@ export default function TasksPage() {
 
       const isFree = isHourly && paymentAmount === 0;
       if (paymentTypeFilter === 'free_coupon') return isFree;
-      if (paymentTypeFilter === 'paid') return !isFree;
+      if (paymentTypeFilter === 'paid') {
+        return !isFree && task.operationsPaymentStatus !== 'pending';
+      }
       return true;
     });
 
@@ -675,6 +685,7 @@ export default function TasksPage() {
                 <SelectContent>
                   <SelectItem value="all">All</SelectItem>
                   <SelectItem value="paid">Paid</SelectItem>
+                  <SelectItem value="pending">Payment Pending</SelectItem>
                   <SelectItem value="free_coupon">Free (Coupon)</SelectItem>
                 </SelectContent>
               </Select>
@@ -839,6 +850,7 @@ export default function TasksPage() {
                   Delete All Team Works
                 </Button>
               )}
+              {hasPermission("task.update") && <CreateOperationsBookingDialog />}
             </div>
           </div>
         </CardHeader>
@@ -962,6 +974,11 @@ export default function TasksPage() {
                                 Free{task.couponCode ? ` (${task.couponCode})` : " (Coupon)"}
                               </div>
                             )}
+                            {task.operationsPaymentStatus === "pending" && (
+                              <div className="text-[11px] font-normal text-amber-700">
+                                Payment pending
+                              </div>
+                            )}
                           </div>
                         </TableCell>
                         <TableCell className="hidden lg:table-cell text-sm">
@@ -1022,6 +1039,20 @@ export default function TasksPage() {
                                   View Details
                                 </Link>
                               </DropdownMenuItem>
+                              {hasPermission("task.update") &&
+                                task.operationsCreated === true &&
+                                task.operationsPaymentStatus === "pending" &&
+                                task.bookingOrderId && (
+                                  <DropdownMenuItem
+                                    onClick={() =>
+                                      task.bookingOrderId &&
+                                      setPaymentLinkOrderId(task.bookingOrderId)
+                                    }
+                                  >
+                                    <CreditCard className="mr-2 h-4 w-4" />
+                                    Add payment ID
+                                  </DropdownMenuItem>
+                                )}
                               {isSuperAdmin && hasPermission("task.delete") && (
                                 <DropdownMenuItem
                                   onClick={() => handleDelete(task)}
@@ -1274,6 +1305,13 @@ export default function TasksPage() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+      {paymentLinkOrderId && (
+        <LinkOperationsBookingPaymentDialog
+          key={paymentLinkOrderId}
+          orderId={paymentLinkOrderId}
+          onClose={() => setPaymentLinkOrderId(null)}
+        />
+      )}
     </div>
   );
 }

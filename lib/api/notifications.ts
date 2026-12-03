@@ -38,9 +38,9 @@ export async function markAllNotificationsRead(): Promise<ApiResponse<null>> {
 
 export type BroadcastApp = 'customer_app' | 'helper_app' | 'seller_app';
 
-export type BroadcastStatus = 'scheduled' | 'sending' | 'sent' | 'failed' | 'cancelled';
+export type BroadcastStatus = 'queued' | 'scheduled' | 'sending' | 'sent' | 'failed' | 'cancelled';
 
-export type BroadcastRecipientType = 'all' | 'selected';
+export type BroadcastRecipientType = 'all' | 'selected' | 'location';
 
 export const MAX_SELECTED_RECIPIENTS = 500;
 
@@ -59,7 +59,8 @@ export interface NotificationBroadcast {
   title: string;
   message: string;
   imageUrl: string | null;
-  recipientCount: number;
+  recipientCount: number | null;
+  audienceFilter?: { city?: string; area?: string; workArea?: string };
   deliveredCount: number;
   failedCount: number;
   status: BroadcastStatus;
