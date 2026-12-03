@@ -2,7 +2,7 @@
 
 import { useState, useCallback } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { Search, Loader2, CheckCircle, Users, Briefcase } from 'lucide-react';
+import { Search, Loader2, CheckCircle } from 'lucide-react';
 import {
   Dialog,
   DialogContent,
@@ -27,16 +27,12 @@ interface AssignOrderHelperModalProps {
   onAssigned: () => void;
 }
 
-type Step = 'search' | 'role';
-type AssignmentRole = 'helper' | 'partner';
-
 export default function AssignOrderHelperModal({
   open,
   onOpenChange,
   order,
   onAssigned,
 }: AssignOrderHelperModalProps) {
-  const [step, setStep] = useState<Step>('search');
   const [search, setSearch] = useState('');
   const [selectedHelper, setSelectedHelper] = useState<UserType | null>(null);
   const [assigning, setAssigning] = useState(false);
@@ -57,13 +53,8 @@ export default function AssignOrderHelperModal({
     setSelectedHelper(helper);
   };
 
-  const handleProceedToRole = () => {
-    if (!selectedHelper) return;
-    setStep('role');
-  };
-
   const handleAssign = useCallback(
-    async (role: AssignmentRole) => {
+    async () => {
       if (!selectedHelper || !order) return;
       setAssigning(true);
       try {
@@ -78,7 +69,7 @@ export default function AssignOrderHelperModal({
           helperProfileId,
           helperName,
           helperPhone,
-          role,
+          role: 'partner',
         });
 
         setAssigned(true);
@@ -101,23 +92,16 @@ export default function AssignOrderHelperModal({
     setSearch('');
     setSelectedHelper(null);
     setAssigned(false);
-    setStep('search');
     onOpenChange(false);
-  };
-
-  const handleBackToSearch = () => {
-    setStep('search');
   };
 
   return (
     <Dialog open={open} onOpenChange={handleClose}>
       <DialogContent className="sm:max-w-lg">
-        {step === 'search' && (
-          <>
-            <DialogHeader>
-              <DialogTitle>Assign Helper to Order</DialogTitle>
+        <DialogHeader>
+          <DialogTitle>Assign Partner</DialogTitle>
               <DialogDescription>
-                Search for a delivery partner or helper for order{' '}
+                Search for a partner and assign them to order{' '}
                 <span className="font-semibold text-gray-900">{order?.orderNumber}</span> ({order?.shopName})
               </DialogDescription>
             </DialogHeader>
@@ -126,7 +110,7 @@ export default function AssignOrderHelperModal({
               <div className="relative">
                 <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-400" />
                 <Input
-                  placeholder="Search helper by name or phone..."
+                  placeholder="Search partner by name or phone..."
                   value={search}
                   onChange={(e) => {
                     setSearch(e.target.value);
@@ -148,7 +132,7 @@ export default function AssignOrderHelperModal({
                     </div>
                   ) : helpers.length === 0 ? (
                     <div className="text-center py-6 text-gray-500 text-sm">
-                      No helpers found
+                      No partners found
                     </div>
                   ) : (
                     helpers.map((helper: UserType) => {
@@ -201,87 +185,14 @@ export default function AssignOrderHelperModal({
                 Cancel
               </Button>
               <Button
-                onClick={handleProceedToRole}
-                disabled={!selectedHelper}
-                className="bg-amber-600 hover:bg-amber-700 text-white"
+                onClick={handleAssign}
+                disabled={!selectedHelper || assigning || assigned}
+                className="bg-blue-600 hover:bg-blue-700 text-white"
               >
-                Next: Choose Role
+                {assigning && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                {assigning ? 'Assigning...' : 'Assign Partner'}
               </Button>
             </DialogFooter>
-          </>
-        )}
-
-        {step === 'role' && (
-          <>
-            <DialogHeader>
-              <DialogTitle>Assign as Delivery Helper or Partner?</DialogTitle>
-              <DialogDescription>
-                Assign <span className="font-semibold text-gray-800">{selectedHelper?.name}</span> to deliver order{' '}
-                <span className="font-semibold text-gray-800">{order?.orderNumber}</span>.
-              </DialogDescription>
-            </DialogHeader>
-
-            <div className="space-y-3 py-2">
-              <button
-                type="button"
-                onClick={() => handleAssign('helper')}
-                disabled={assigning || assigned}
-                className="w-full flex items-start gap-4 p-4 rounded-xl border-2 border-gray-200 hover:border-amber-400 hover:bg-amber-50 text-left transition-all disabled:opacity-60 disabled:cursor-not-allowed group"
-              >
-                <div className="flex items-center justify-center w-10 h-10 rounded-full bg-amber-100 text-amber-700 shrink-0 mt-0.5 group-hover:bg-amber-200 transition-colors">
-                  <Users className="h-5 w-5" />
-                </div>
-                <div>
-                  <p className="text-sm font-semibold text-gray-900">Assign as Quick Commerce Delivery Helper</p>
-                  <p className="text-xs text-gray-500 mt-0.5">
-                    Order appears in Helper app for shop pickup and delivery
-                  </p>
-                </div>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => handleAssign('partner')}
-                disabled={assigning || assigned}
-                className="w-full flex items-start gap-4 p-4 rounded-xl border-2 border-gray-200 hover:border-blue-400 hover:bg-blue-50 text-left transition-all disabled:opacity-60 disabled:cursor-not-allowed group"
-              >
-                <div className="flex items-center justify-center w-10 h-10 rounded-full bg-blue-100 text-blue-700 shrink-0 mt-0.5 group-hover:bg-blue-200 transition-colors">
-                  <Briefcase className="h-5 w-5" />
-                </div>
-                <div>
-                  <p className="text-sm font-semibold text-gray-900">Assign as Partner Store Operator</p>
-                  <p className="text-xs text-gray-500 mt-0.5">
-                    Order appears in Partner dashboard for fulfillment
-                  </p>
-                </div>
-              </button>
-
-              {assigning && (
-                <div className="flex items-center gap-2 p-3 rounded-lg bg-gray-50 border border-gray-200 text-gray-600 text-sm">
-                  <Loader2 className="h-4 w-4 animate-spin shrink-0" />
-                  Assigning helper...
-                </div>
-              )}
-
-              {assigned && (
-                <div className="flex items-center gap-2 p-3 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-700 text-sm">
-                  <CheckCircle className="h-4 w-4 shrink-0" />
-                  Helper assigned successfully!
-                </div>
-              )}
-            </div>
-
-            <DialogFooter>
-              <Button
-                variant="outline"
-                onClick={handleBackToSearch}
-                disabled={assigning || assigned}
-              >
-                ← Back
-              </Button>
-            </DialogFooter>
-          </>
-        )}
       </DialogContent>
     </Dialog>
   );
