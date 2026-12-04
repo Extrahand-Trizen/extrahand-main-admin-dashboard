@@ -30,7 +30,7 @@ export function LinkOperationsBookingPaymentDialog({
     mutationFn: () =>
       linkOperationsBookingPayment(orderId, paymentReference.trim()),
     onSuccess: () => {
-      toast.success("Captured payment linked to booking.");
+      toast.success("Payment linked to booking.");
       queryClient.invalidateQueries({ queryKey: ["tasks"] });
       queryClient.invalidateQueries({ queryKey: ["task"] });
       queryClient.invalidateQueries({ queryKey: ["task-transactions"] });
@@ -51,9 +51,9 @@ export function LinkOperationsBookingPaymentDialog({
     >
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>Link captured payment</DialogTitle>
+          <DialogTitle>Link payment</DialogTitle>
           <DialogDescription>
-            The payment must be captured, unused, match the booking customer, and equal the server-calculated total. Escrow IDs already linked to another booking or task cannot be reused.
+            Captured payments must match the customer. A pending payment can be reassigned only when it belongs to this same task and customer, and the original booking is unpaid.
           </DialogDescription>
         </DialogHeader>
         <div className="space-y-2">
