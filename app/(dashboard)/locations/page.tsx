@@ -29,7 +29,6 @@ import {
   updateLocationZone,
 } from '@/lib/api/locations';
 import { usePermissions } from '@/lib/hooks/usePermissions';
-import { useAuth } from '@/lib/hooks/useAuth';
 
 type LocationLevel = 'city' | 'zone' | 'area';
 type EditorState = { level: LocationLevel; location?: ManagedLocation } | null;
@@ -164,9 +163,7 @@ function RowActions({
 
 export default function LocationManagementPage() {
   const { hasPermission } = usePermissions();
-  const { user } = useAuth();
-  const isOperationsAdmin = ['operations_admin', 'operation_admin', 'operations'].includes(user?.role || '');
-  const canAccessLocations = !isOperationsAdmin;
+  const canAccessLocations = hasPermission('user.list');
   const canManageLocations = hasPermission('user.update');
   const [cities, setCities] = useState<ManagedLocation[]>([]);
   const [selectedCityId, setSelectedCityId] = useState('');
