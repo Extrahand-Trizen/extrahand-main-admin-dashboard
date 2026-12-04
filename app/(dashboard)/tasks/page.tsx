@@ -54,7 +54,7 @@ import {
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { listTasks, deleteTask, requestTaskDelete } from "@/lib/api/tasks";
-import { getRoundRobinTeamSettings } from "@/lib/api/admin";
+import { getWorksTeamMembers } from "@/lib/api/admin";
 import { usePermissions } from "@/lib/hooks/usePermissions";
 import { formatDate, formatCurrency, isTaskOverdue } from "@/lib/utils";
 import { usePartnerCategoryOptions } from "@/lib/hooks/usePartnerCategoryOptions";
@@ -210,11 +210,11 @@ export default function TasksPage() {
 
   const worksTeamQuery = useQuery({
     queryKey: ["works-round-robin-team-settings"],
-    queryFn: getRoundRobinTeamSettings,
+    queryFn: getWorksTeamMembers,
     refetchInterval: 15_000,
     refetchOnWindowFocus: true,
   });
-  const worksTeamMembers = worksTeamQuery.data?.teamMembers;
+  const worksTeamMembers = worksTeamQuery.data;
   const activeAssignedToFilter =
     assignedToFilter === "all" ||
     !worksTeamQuery.isSuccess ||
@@ -705,7 +705,7 @@ export default function TasksPage() {
                 <SelectContent>
                   <SelectItem value="all">All</SelectItem>
                   {(worksTeamMembers ?? []).map((member) => (
-                    <SelectItem key={member.userId || member.email} value={member.name}>
+                    <SelectItem key={member.userId || member.name} value={member.name}>
                       {member.name}
                     </SelectItem>
                   ))}

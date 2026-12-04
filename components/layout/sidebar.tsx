@@ -43,6 +43,19 @@ const navigation: Array<{
     permission: 'user.list',
   },
   {
+    name: 'Works',
+    href: '/tasks',
+    icon: Briefcase,
+    permission: 'task.list',
+  },
+  {
+    name: 'Refund Follow-ups',
+    href: '/payments/pending-refunds',
+    icon: CreditCard,
+    permission: 'payment.list',
+    operationsAdminOrSuperAdmin: true,
+  },
+  {
     name: 'Partner Management',
     href: '/partner-registrations',
     icon: Briefcase,
@@ -55,16 +68,16 @@ const navigation: Array<{
     permission: 'task.list',
   },
   {
+    name: 'Notifications',
+    href: '/notifications',
+    icon: BellRing,
+    operationsAdminOrSuperAdmin: true,
+  },
+  {
     name: 'Location Management',
     href: '/locations',
     icon: MapPin,
     permission: 'user.list',
-  },
-  {
-    name: 'Works',
-    href: '/tasks',
-    icon: Briefcase,
-    permission: 'task.list',
   },
   {
     name: 'Support Tickets',
@@ -77,19 +90,6 @@ const navigation: Array<{
     href: '/qcommerce-orders',
     icon: ShoppingBag,
     permission: 'task.list',
-  },
-  {
-    name: 'Notifications',
-    href: '/notifications',
-    icon: BellRing,
-    operationsAdminOrSuperAdmin: true,
-  },
-  {
-    name: 'Refund Follow-ups',
-    href: '/payments/pending-refunds',
-    icon: CreditCard,
-    permission: 'payment.list',
-    operationsAdminOrSuperAdmin: true,
   },
 ];
 
@@ -162,6 +162,21 @@ export function Sidebar({ isMobileOpen = false, onClose }: SidebarProps) {
     if (!item.permission) return true;
     return hasPermission(item.permission);
   });
+  const kycNavigation =
+    canSeeAllKycReviews || isOperationsAdminRole
+      ? [
+          { name: 'Aadhaar Follow-ups', href: '/aadhaar-followups' },
+          { name: 'KYC Reviews', href: '/kyc-reviews' },
+          ...(!isSuperAdmin
+            ? [{ name: 'My Claims', href: '/kyc-reviews/my-claims' }]
+            : []),
+        ]
+      : [];
+  const kycAnchor = filteredNavigation.some(
+    (item) => item.href === '/payments/pending-refunds',
+  )
+    ? '/payments/pending-refunds'
+    : '/tasks';
 
   return (
     <>
@@ -414,35 +429,47 @@ export function Sidebar({ isMobileOpen = false, onClose }: SidebarProps) {
                     {item.name}
                   </Link>
                 )}
-                {item.href === '/dashboard' && isOperationsAdminRole && (
-                  <>
+                {item.href === '/dashboard' &&
+                  !isPaymentsOnlyRole &&
+                  hasPermission('analytics.view') && (
                     <Link
-                      href="/kyc-reviews"
+                      href="/analytics"
                       onClick={handleLinkClick}
                       className={cn(
                         'flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-all duration-200',
-                        pathname === '/kyc-reviews' || (pathname?.startsWith('/kyc-reviews/') && !pathname?.startsWith('/kyc-reviews/my-claims'))
+                        pathname === '/analytics' || pathname?.startsWith('/analytics/')
                           ? 'bg-yellow-50 text-yellow-700 border-l-4 border-yellow-500 shadow-sm'
                           : 'text-gray-600 hover:bg-yellow-50/50 hover:text-yellow-600'
                       )}
                     >
-                      <ShieldCheck
+                      <BarChart3
                         className={cn(
                           'h-5 w-5',
-                          pathname === '/kyc-reviews' || (pathname?.startsWith('/kyc-reviews/') && !pathname?.startsWith('/kyc-reviews/my-claims'))
+                          pathname === '/analytics' || pathname?.startsWith('/analytics/')
                             ? 'text-yellow-600'
                             : 'text-gray-400'
                         )}
                       />
-                      KYC Reviews
+                      Analytics
                     </Link>
-                    {!isSuperAdmin && (
+                  )}
+                {item.href === kycAnchor &&
+                  kycNavigation.map((kycItem) => {
+                    const isActive =
+                      kycItem.href === '/kyc-reviews'
+                        ? pathname === kycItem.href ||
+                          (pathname?.startsWith(`${kycItem.href}/`) &&
+                            !pathname?.startsWith('/kyc-reviews/my-claims'))
+                        : pathname === kycItem.href ||
+                          pathname?.startsWith(`${kycItem.href}/`);
+                    return (
                       <Link
-                        href="/kyc-reviews/my-claims"
+                        key={kycItem.href}
+                        href={kycItem.href}
                         onClick={handleLinkClick}
                         className={cn(
                           'flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-all duration-200',
-                          pathname === '/kyc-reviews/my-claims' || pathname?.startsWith('/kyc-reviews/my-claims/')
+                          isActive
                             ? 'bg-yellow-50 text-yellow-700 border-l-4 border-yellow-500 shadow-sm'
                             : 'text-gray-600 hover:bg-yellow-50/50 hover:text-yellow-600'
                         )}
@@ -450,37 +477,14 @@ export function Sidebar({ isMobileOpen = false, onClose }: SidebarProps) {
                         <ShieldCheck
                           className={cn(
                             'h-5 w-5',
-                            pathname === '/kyc-reviews/my-claims' || pathname?.startsWith('/kyc-reviews/my-claims/')
-                              ? 'text-yellow-600'
-                              : 'text-gray-400'
+                            isActive ? 'text-yellow-600' : 'text-gray-400'
                           )}
                         />
-                        My Claims
+                        {kycItem.name}
                       </Link>
-                    )}
-                    <Link
-                      href="/aadhaar-followups"
-                      onClick={handleLinkClick}
-                      className={cn(
-                        'flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-all duration-200',
-                        pathname === '/aadhaar-followups' || pathname?.startsWith('/aadhaar-followups/')
-                          ? 'bg-yellow-50 text-yellow-700 border-l-4 border-yellow-500 shadow-sm'
-                          : 'text-gray-600 hover:bg-yellow-50/50 hover:text-yellow-600'
-                      )}
-                    >
-                      <ShieldCheck
-                        className={cn(
-                          'h-5 w-5',
-                          pathname === '/aadhaar-followups' || pathname?.startsWith('/aadhaar-followups/')
-                            ? 'text-yellow-600'
-                            : 'text-gray-400'
-                        )}
-                      />
-                      Aadhaar Follow-ups
-                    </Link>
-                  </>
-                )}
-                {item.href === '/qcommerce-orders' && (
+                    );
+                  })}
+                {item.href === '/notifications' && (
                   (isSuperAdmin || isOperationsAdminRole) && (
                     <div className="space-y-1">
                       <button
@@ -651,73 +655,6 @@ export function Sidebar({ isMobileOpen = false, onClose }: SidebarProps) {
             );
           })}
 
-          {canSeeAllKycReviews && (
-            <>
-              <Link
-                href="/kyc-reviews"
-                onClick={handleLinkClick}
-                className={cn(
-                  'flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-all duration-200',
-                  pathname === '/kyc-reviews' || (pathname?.startsWith('/kyc-reviews/') && !pathname?.startsWith('/kyc-reviews/my-claims'))
-                    ? 'bg-yellow-50 text-yellow-700 border-l-4 border-yellow-500 shadow-sm'
-                    : 'text-gray-600 hover:bg-yellow-50/50 hover:text-yellow-600'
-                )}
-              >
-                <ShieldCheck
-                  className={cn(
-                    'h-5 w-5',
-                    pathname === '/kyc-reviews' || (pathname?.startsWith('/kyc-reviews/') && !pathname?.startsWith('/kyc-reviews/my-claims'))
-                      ? 'text-yellow-600'
-                      : 'text-gray-400'
-                  )}
-                />
-                KYC Reviews
-              </Link>
-              {!isSuperAdmin && (
-                <Link
-                  href="/kyc-reviews/my-claims"
-                  onClick={handleLinkClick}
-                  className={cn(
-                    'flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-all duration-200',
-                    pathname === '/kyc-reviews/my-claims' || pathname?.startsWith('/kyc-reviews/my-claims/')
-                      ? 'bg-yellow-50 text-yellow-700 border-l-4 border-yellow-500 shadow-sm'
-                      : 'text-gray-600 hover:bg-yellow-50/50 hover:text-yellow-600'
-                  )}
-                >
-                  <ShieldCheck
-                    className={cn(
-                      'h-5 w-5',
-                      pathname === '/kyc-reviews/my-claims' || pathname?.startsWith('/kyc-reviews/my-claims/')
-                        ? 'text-yellow-600'
-                        : 'text-gray-400'
-                    )}
-                  />
-                  My Claims
-                </Link>
-              )}
-              <Link
-                href="/aadhaar-followups"
-                onClick={handleLinkClick}
-                className={cn(
-                  'flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-all duration-200',
-                  pathname === '/aadhaar-followups' || pathname?.startsWith('/aadhaar-followups/')
-                    ? 'bg-yellow-50 text-yellow-700 border-l-4 border-yellow-500 shadow-sm'
-                    : 'text-gray-600 hover:bg-yellow-50/50 hover:text-yellow-600'
-                )}
-              >
-                <ShieldCheck
-                  className={cn(
-                    'h-5 w-5',
-                    pathname === '/aadhaar-followups' || pathname?.startsWith('/aadhaar-followups/')
-                      ? 'text-yellow-600'
-                      : 'text-gray-400'
-                  )}
-                />
-                Aadhaar Follow-ups
-              </Link>
-            </>
-          )}
-
           {hasPermission('payment.list') && !isOperationsAdminRole && (
             <div className="space-y-1">
               <button
@@ -770,29 +707,6 @@ export function Sidebar({ isMobileOpen = false, onClose }: SidebarProps) {
                 </div>
               )}
             </div>
-          )}
-
-          {!isPaymentsOnlyRole && hasPermission('analytics.view') && (
-            <Link
-              href="/analytics"
-              onClick={handleLinkClick}
-              className={cn(
-                'flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-all duration-200',
-                pathname === '/analytics' || pathname?.startsWith('/analytics/')
-                  ? 'bg-yellow-50 text-yellow-700 border-l-4 border-yellow-500 shadow-sm'
-                  : 'text-gray-600 hover:bg-yellow-50/50 hover:text-yellow-600'
-              )}
-            >
-              <BarChart3
-                className={cn(
-                  'h-5 w-5',
-                  pathname === '/analytics' || pathname?.startsWith('/analytics/')
-                    ? 'text-yellow-600'
-                    : 'text-gray-400'
-                )}
-              />
-              Analytics
-            </Link>
           )}
 
           {/* Super Admin Section (Collapsible) */}
