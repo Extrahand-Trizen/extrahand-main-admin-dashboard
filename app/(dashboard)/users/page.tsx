@@ -435,6 +435,8 @@ export default function UsersPage() {
     queryKey: ["location-catalog"],
     queryFn: getLocationCatalog,
     enabled: hasPermission("user.list") && isLoaded,
+    staleTime: 0,
+    refetchOnWindowFocus: true,
     retry: false,
   });
   const cities = locationCatalogData?.data?.cities ?? [];
@@ -470,11 +472,17 @@ export default function UsersPage() {
   const visibleUserFilterCities = cities.filter(
     (city) => city.name.trim().toLowerCase() !== "testing",
   );
-  const userFilterCities = visibleUserFilterCities.some(
-    (city) => city.name.trim().toLowerCase() === "rajagopalpet",
-  )
-    ? visibleUserFilterCities
-    : [...visibleUserFilterCities, { id: "rajagopalpet", name: "Rajagopalpet", enabled: true }];
+  const userFilterCities = (
+    visibleUserFilterCities.some(
+      (city) => city.name.trim().toLowerCase() === "rajagopalpet",
+    )
+      ? visibleUserFilterCities
+      : [...visibleUserFilterCities, { id: "rajagopalpet", name: "Rajagopalpet", enabled: true }]
+  ).sort((first, second) =>
+    first.name.trim().localeCompare(second.name.trim(), undefined, {
+      sensitivity: "base",
+    }),
+  );
   const isPartnerRole = roleFilter.trim().toLowerCase() === "partner";
   const selectedCityFilter =
     locationCatalogData &&
@@ -494,9 +502,7 @@ export default function UsersPage() {
   const selectedPartnerZone = partnerCityZones.find(
     (zone) => zone.id === zoneFilter,
   );
-  const partnerCityLocations = partnerCityZones.length > 0
-    ? partnerCityZones.flatMap((zone) => getLocationAreas(zone))
-    : getLocationAreas(selectedLocationCity);
+  const partnerCityLocations = getLocationAreas(selectedLocationCity);
   const selectedPartnerZoneLocations = selectedPartnerZone
     ? getLocationAreas(selectedPartnerZone)
     : [];
@@ -512,13 +518,17 @@ export default function UsersPage() {
     partnerCityZones.length > 0
       ? selectedPartnerZoneTowns
       : partnerCityTowns;
-  const partnerAreaIdsInScope = selectedPartnerZone
-    ? selectedPartnerZoneLocations
-    : partnerCityLocations;
+  const isOutsideCityOnly =
+    partnerCityTowns.length > 0 && partnerCityAreas.length === 0;
+  const partnerAreaIdsInScope =
+    !isOutsideCityOnly && selectedPartnerZone
+      ? selectedPartnerZoneLocations
+      : partnerCityLocations;
   const isPartnerAreaFilterVisible =
-    partnerCityZones.length > 0
+    !isOutsideCityOnly &&
+    (partnerCityZones.length > 0
       ? Boolean(selectedPartnerZone && selectedPartnerZoneAreas.length > 0)
-      : partnerCityAreas.length > 0;
+      : partnerCityAreas.length > 0);
   const isPartnerCitySelected =
     isPartnerRole &&
     selectedCityFilter !== "all" &&
@@ -544,7 +554,9 @@ export default function UsersPage() {
       : undefined;
   const partnerNearbyTownIds =
     isPartnerCitySelected &&
-    partnerTownOptions.some((town) => town.id === nearbyTownFilter)
+    (isOutsideCityOnly ? partnerCityTowns : partnerTownOptions).some(
+      (town) => town.id === nearbyTownFilter,
+    )
       ? [nearbyTownFilter]
       : undefined;
   const activeUserFilters: UserFilters = {
@@ -1043,6 +1055,7 @@ export default function UsersPage() {
             </div>
             {isPartnerRole &&
               selectedCityFilter !== "all" &&
+              !isOutsideCityOnly &&
               partnerCityZones.length > 0 && (
                 <div className="space-y-2">
                   <Label htmlFor="zone">Operational Zone</Label>
@@ -1097,10 +1110,14 @@ export default function UsersPage() {
               )}
             {isPartnerRole &&
               selectedCityFilter !== "all" &&
-              partnerTownOptions.length > 0 &&
-              (partnerCityZones.length === 0 || Boolean(selectedPartnerZone)) && (
+              (isOutsideCityOnly ? partnerCityTowns : partnerTownOptions).length > 0 &&
+              (isOutsideCityOnly ||
+                partnerCityZones.length === 0 ||
+                Boolean(selectedPartnerZone)) && (
                 <div className="space-y-2">
-                  <Label htmlFor="nearbyTown">Nearby Town</Label>
+                  <Label htmlFor="nearbyTown">
+                    {isOutsideCityOnly ? "Outside City" : "Nearby Town"}
+                  </Label>
                   <Select
                     value={nearbyTownFilter}
                     onValueChange={(value) => {
@@ -1109,15 +1126,27 @@ export default function UsersPage() {
                     }}
                   >
                     <SelectTrigger id="nearbyTown">
-                      <SelectValue placeholder="All nearby towns" />
+                      <SelectValue
+                        placeholder={
+                          isOutsideCityOnly
+                            ? "All outside-city towns"
+                            : "All nearby towns"
+                        }
+                      />
                     </SelectTrigger>
                     <SelectContent>
-                      <SelectItem value="all">All nearby towns</SelectItem>
-                      {partnerTownOptions.map((town) => (
-                        <SelectItem key={town.id} value={town.id}>
-                          {town.name}
-                        </SelectItem>
-                      ))}
+                      <SelectItem value="all">
+                        {isOutsideCityOnly
+                          ? "All outside-city towns"
+                          : "All nearby towns"}
+                      </SelectItem>
+                      {(isOutsideCityOnly ? partnerCityTowns : partnerTownOptions).map(
+                        (town) => (
+                          <SelectItem key={town.id} value={town.id}>
+                            {town.name}
+                          </SelectItem>
+                        ),
+                      )}
                     </SelectContent>
                   </Select>
                 </div>

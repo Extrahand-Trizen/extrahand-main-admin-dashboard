@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import {
   Check,
   CircleOff,
@@ -31,7 +32,12 @@ import {
 import { usePermissions } from '@/lib/hooks/usePermissions';
 
 type LocationLevel = 'city' | 'zone' | 'area';
-type EditorState = { level: LocationLevel; location?: ManagedLocation } | null;
+type EditorState = {
+  level: LocationLevel;
+  location?: ManagedLocation;
+  zoneId?: string | null;
+  fixedAreaType?: LocationAreaType;
+} | null;
 
 const levelLabels: Record<LocationLevel, string> = { city: 'City', zone: 'Zone', area: 'Area' };
 
@@ -65,7 +71,9 @@ function LocationEditor({
   onSave: (name: string, areaType: LocationAreaType) => void;
 }) {
   const [name, setName] = useState(editor.location?.name || '');
-  const [areaType, setAreaType] = useState<LocationAreaType>(editor.location?.type || 'area');
+  const [areaType, setAreaType] = useState<LocationAreaType>(
+    editor.location?.type || editor.fixedAreaType || 'area',
+  );
 
   return (
     <div className="fixed inset-0 z-[70] flex items-center justify-center bg-gray-950/40 p-4" onMouseDown={(event) => event.target === event.currentTarget && onClose()}>
@@ -97,7 +105,7 @@ function LocationEditor({
           className="h-10 w-full rounded-md border border-gray-300 px-3 text-sm outline-none focus:border-amber-500 focus:ring-2 focus:ring-amber-100"
           placeholder={`${levelLabels[editor.level]} name`}
         />
-        {editor.level === 'area' && (
+        {editor.level === 'area' && !editor.fixedAreaType && (
           <fieldset className="mt-4">
             <legend className="mb-1.5 block text-sm font-medium text-gray-700">Type</legend>
             <div className="mt-2 grid grid-cols-2 gap-3">
@@ -163,6 +171,7 @@ function RowActions({
 
 export default function LocationManagementPage() {
   const { hasPermission } = usePermissions();
+  const queryClient = useQueryClient();
   const canAccessLocations = hasPermission('user.list');
   const canManageLocations = hasPermission('user.update');
   const [cities, setCities] = useState<ManagedLocation[]>([]);
@@ -192,7 +201,7 @@ export default function LocationManagementPage() {
       setSelectedCityId((current) => nextCities.some((city) => city.id === current) ? current : '');
       const selectedCity = nextCities.find((city) => city.id === selectedCityId);
       setSelectedZoneId((current) =>
-        !selectedCity?.areas?.length && selectedCity?.zones?.some((zone) => zone.id === current)
+        selectedCity?.zones?.some((zone) => zone.id === current)
           ? current
           : '',
       );
@@ -210,17 +219,35 @@ export default function LocationManagementPage() {
 
   const city = cities.find((entry) => entry.id === selectedCityId) || null;
   const zone = city?.zones?.find((entry) => entry.id === selectedZoneId) || null;
-  const showingCityAreas = Boolean(city?.areas?.length);
+  const hasZones = Boolean(city?.zones?.length);
+  const cityInsideAreas = (city?.areas || []).filter((entry) => entry.type !== 'town');
+  const insideAreas = zone
+    ? (zone.areas || []).filter((entry) => entry.type !== 'town')
+    : cityInsideAreas;
+  const outsideTowns = [
+    ...(city?.areas || [])
+      .filter((entry) => entry.type === 'town')
+      .map((location) => ({ location, zoneId: null as string | null })),
+    ...(city?.zones || []).flatMap((cityZone) =>
+      (cityZone.areas || [])
+        .filter((entry) => entry.type === 'town')
+        .map((location) => ({ location, zoneId: cityZone.id })),
+    ),
+  ];
   const zoneCount = cities.reduce(
-    (count, entry) => count + (entry.areas?.length ? 0 : entry.zones?.length || 0),
+    (count, entry) => count + (entry.zones?.length || 0),
     0,
   );
-  const areaCount = cities.reduce((count, entry) =>
-    count + (entry.areas?.length || 0) +
-      (entry.areas?.length ? 0 : (entry.zones || []).reduce(
+  const areaCount = cities.reduce(
+    (count, entry) =>
+      count +
+      (entry.areas?.length || 0) +
+      (entry.zones || []).reduce(
         (zoneTotal, entryZone) => zoneTotal + (entryZone.areas?.length || 0),
         0,
-      )), 0);
+      ),
+    0,
+  );
 
   const perform = async (action: () => Promise<unknown>) => {
     setSaving(true);
@@ -228,6 +255,7 @@ export default function LocationManagementPage() {
     try {
       await action();
       setEditor(null);
+      await queryClient.invalidateQueries({ queryKey: ['location-catalog'] });
       await loadCatalog();
     } catch (mutationError) {
       setError(mutationError instanceof Error ? mutationError.message : 'Could not update locations');
@@ -244,10 +272,13 @@ export default function LocationManagementPage() {
     } else if (level === 'zone' && city) {
       void perform(() => location ? updateLocationZone(city.id, location.id, { name }) : createLocationZone(city.id, name));
     } else if (level === 'area' && city) {
-      if (zone) {
+      const parentZone = editor.zoneId
+        ? city.zones?.find((entry) => entry.id === editor.zoneId)
+        : undefined;
+      if (parentZone) {
         void perform(() => location
-          ? updateLocationArea(city.id, zone.id, location.id, { name, type: areaType })
-          : createLocationArea(city.id, zone.id, name, areaType));
+          ? updateLocationArea(city.id, parentZone.id, location.id, { name, type: areaType })
+          : createLocationArea(city.id, parentZone.id, name, areaType));
       } else {
         void perform(() => location
           ? updateCityLocationArea(city.id, location.id, { name, type: areaType })
@@ -256,16 +287,24 @@ export default function LocationManagementPage() {
     }
   };
 
-  const toggle = (level: LocationLevel, location: ManagedLocation) => {
+  const toggle = (
+    level: LocationLevel,
+    location: ManagedLocation,
+    parentZoneId: string | null = zone?.id ?? null,
+  ) => {
     if (level === 'city') void perform(() => updateLocationCity(location.id, { enabled: !location.enabled }));
     else if (level === 'zone' && city) void perform(() => updateLocationZone(city.id, location.id, { enabled: !location.enabled }));
     else if (level === 'area' && city) {
-      if (zone) void perform(() => updateLocationArea(city.id, zone.id, location.id, { enabled: !location.enabled }));
+      if (parentZoneId) void perform(() => updateLocationArea(city.id, parentZoneId, location.id, { enabled: !location.enabled }));
       else void perform(() => updateCityLocationArea(city.id, location.id, { enabled: !location.enabled }));
     }
   };
 
-  const remove = (level: LocationLevel, location: ManagedLocation) => {
+  const remove = (
+    level: LocationLevel,
+    location: ManagedLocation,
+    parentZoneId: string | null = zone?.id ?? null,
+  ) => {
     const includesChildren = level !== 'area';
     const message = includesChildren
       ? `Remove ${location.name} and all of its child locations from new partner registration? Existing partner service areas will remain unchanged.`
@@ -274,12 +313,17 @@ export default function LocationManagementPage() {
     if (level === 'city') void perform(() => deleteLocationCity(location.id));
     else if (level === 'zone' && city) void perform(() => deleteLocationZone(city.id, location.id));
     else if (level === 'area' && city) {
-      if (zone) void perform(() => deleteLocationArea(city.id, zone.id, location.id));
+      if (parentZoneId) void perform(() => deleteLocationArea(city.id, parentZoneId, location.id));
       else void perform(() => deleteCityLocationArea(city.id, location.id));
     }
   };
 
-  const openEditor = (level: LocationLevel, location?: ManagedLocation) => setEditor({ level, location });
+  const openEditor = (
+    level: LocationLevel,
+    location?: ManagedLocation,
+    zoneId: string | null = zone?.id ?? null,
+    fixedAreaType?: LocationAreaType,
+  ) => setEditor({ level, location, zoneId, fixedAreaType });
 
   if (!canAccessLocations) {
     return (
@@ -308,62 +352,258 @@ export default function LocationManagementPage() {
 
       {error && <div role="alert" className="rounded-md border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{error}</div>}
 
-      <div className={`grid min-h-[440px] grid-cols-1 overflow-hidden rounded-lg border border-gray-200 bg-white ${showingCityAreas ? 'md:grid-cols-2' : 'md:grid-cols-3'}`}>
-        <section className="border-b border-gray-200 md:border-b-0 md:border-r" aria-label="Cities">
+      <div
+        className={`grid min-h-[440px] grid-cols-1 overflow-hidden rounded-lg border border-gray-200 bg-white ${
+          hasZones ? 'md:grid-cols-2 xl:grid-cols-4' : 'md:grid-cols-3'
+        }`}
+      >
+        <section
+          className="border-b border-gray-200 md:border-b-0 md:border-r"
+          aria-label="Cities"
+        >
           <div className="flex h-14 items-center justify-between border-b border-gray-100 px-4">
-            <div><h2 className="text-sm font-semibold text-gray-900">Cities</h2><p className="text-xs text-gray-500">Top level</p></div>
-            {canManageLocations && <button type="button" onClick={() => openEditor('city')} title="Add city" aria-label="Add city" className="rounded-md p-1.5 text-gray-500 hover:bg-amber-50 hover:text-amber-700"><Plus className="h-4 w-4" /></button>}
+            <div>
+              <h2 className="text-sm font-semibold text-gray-900">Cities</h2>
+              <p className="text-xs text-gray-500">Top level</p>
+            </div>
+            {canManageLocations && (
+              <button
+                type="button"
+                onClick={() => openEditor('city')}
+                title="Add city"
+                aria-label="Add city"
+                className="rounded-md p-1.5 text-gray-500 hover:bg-amber-50 hover:text-amber-700"
+              >
+                <Plus className="h-4 w-4" />
+              </button>
+            )}
           </div>
           <div className="max-h-[520px] overflow-y-auto p-2">
-            {loading ? <p className="px-3 py-5 text-sm text-gray-500">Loading cities…</p> : cities.map((entry) => (
-              <div key={entry.id} onClick={() => { setSelectedCityId(entry.id); setSelectedZoneId(''); }} className={`flex cursor-pointer items-center justify-between gap-2 rounded-md px-2.5 py-2 ${entry.id === city?.id ? 'bg-amber-50 ring-1 ring-amber-200' : 'hover:bg-gray-50'}`}>
-                <div className="min-w-0"><p className="truncate text-sm font-medium text-gray-800">{entry.name}</p><Status enabled={entry.enabled !== false} /></div>
-                <RowActions location={{ ...entry, enabled: entry.enabled !== false }} canEdit={canManageLocations} onEdit={() => openEditor('city', entry)} onToggle={() => toggle('city', entry)} onDelete={() => remove('city', entry)} />
-              </div>
-            ))}
-            {!loading && cities.length === 0 && <p className="px-3 py-5 text-sm text-gray-500">No cities yet.</p>}
+            {loading ? (
+              <p className="px-3 py-5 text-sm text-gray-500">Loading cities…</p>
+            ) : (
+              cities.map((entry) => (
+                <div
+                  key={entry.id}
+                  onClick={() => {
+                    setSelectedCityId(entry.id);
+                    setSelectedZoneId('');
+                  }}
+                  className={`flex cursor-pointer items-center justify-between gap-2 rounded-md px-2.5 py-2 ${
+                    entry.id === city?.id
+                      ? 'bg-amber-50 ring-1 ring-amber-200'
+                      : 'hover:bg-gray-50'
+                  }`}
+                >
+                  <div className="min-w-0">
+                    <p className="truncate text-sm font-medium text-gray-800">{entry.name}</p>
+                    <Status enabled={entry.enabled !== false} />
+                  </div>
+                  <RowActions
+                    location={{ ...entry, enabled: entry.enabled !== false }}
+                    canEdit={canManageLocations}
+                    onEdit={() => openEditor('city', entry)}
+                    onToggle={() => toggle('city', entry)}
+                    onDelete={() => remove('city', entry)}
+                  />
+                </div>
+              ))
+            )}
+            {!loading && cities.length === 0 && (
+              <p className="px-3 py-5 text-sm text-gray-500">No cities yet.</p>
+            )}
           </div>
         </section>
 
-        <section className="border-b border-gray-200 md:border-b-0 md:border-r" aria-label={showingCityAreas ? 'Nearby towns or areas' : 'Zones'}>
-          <div className="flex h-14 items-center justify-between border-b border-gray-100 px-4">
-            <div><h2 className="text-sm font-semibold text-gray-900">{showingCityAreas ? 'Nearby towns or areas' : 'Zones'}</h2><p className="truncate text-xs text-gray-500">{showingCityAreas ? `${city?.name} · Nearby towns or areas` : city?.name || 'Choose a city'}</p></div>
-            {canManageLocations && <button type="button" disabled={!city} onClick={() => openEditor(showingCityAreas ? 'area' : 'zone')} title={showingCityAreas ? 'Add area' : 'Add zone'} aria-label={showingCityAreas ? 'Add area' : 'Add zone'} className="rounded-md p-1.5 text-gray-500 hover:bg-amber-50 hover:text-amber-700 disabled:opacity-40"><Plus className="h-4 w-4" /></button>}
+        {hasZones && (
+          <section
+            className="border-b border-gray-200 md:border-b-0 md:border-r"
+            aria-label="Inside the city zones"
+          >
+            <div className="flex h-14 items-center justify-between border-b border-gray-100 px-4">
+              <div>
+                <h2 className="text-sm font-semibold text-gray-900">Inside the city</h2>
+                <p className="truncate text-xs text-gray-500">{city?.name} · Zones</p>
+              </div>
+              {canManageLocations && (
+                <button
+                  type="button"
+                  onClick={() => openEditor('zone')}
+                  title="Add zone"
+                  aria-label="Add zone"
+                  className="rounded-md p-1.5 text-gray-500 hover:bg-amber-50 hover:text-amber-700"
+                >
+                  <Plus className="h-4 w-4" />
+                </button>
+              )}
+            </div>
+            <div className="max-h-[520px] overflow-y-auto p-2">
+              {city?.zones?.map((entry) => (
+                <div
+                  key={entry.id}
+                  onClick={() => setSelectedZoneId(entry.id)}
+                  className={`flex cursor-pointer items-center justify-between gap-2 rounded-md px-2.5 py-2 ${
+                    entry.id === zone?.id
+                      ? 'bg-amber-50 ring-1 ring-amber-200'
+                      : 'hover:bg-gray-50'
+                  }`}
+                >
+                  <div className="min-w-0">
+                    <p className="truncate text-sm font-medium text-gray-800">{entry.name}</p>
+                    <Status enabled={entry.enabled !== false} />
+                  </div>
+                  <RowActions
+                    location={{ ...entry, enabled: entry.enabled !== false }}
+                    canEdit={canManageLocations}
+                    onEdit={() => openEditor('zone', entry)}
+                    onToggle={() => toggle('zone', entry)}
+                    onDelete={() => remove('zone', entry)}
+                  />
+                </div>
+              ))}
+            </div>
+          </section>
+        )}
+
+        <section
+          className="border-b border-gray-200 md:border-b-0 md:border-r"
+          aria-label="Inside city service areas"
+        >
+          <div className="flex min-h-14 items-center justify-between gap-2 border-b border-gray-100 px-4 py-2">
+            <div className="min-w-0">
+              <h2 className="text-sm font-semibold text-gray-900">
+                {hasZones ? 'Service areas' : 'Inside the city'}
+              </h2>
+              <p className="truncate text-xs text-gray-500">
+                {zone?.name || city?.name || 'Choose a city'}
+              </p>
+            </div>
+            {canManageLocations && (
+              <div className="flex shrink-0 items-center gap-1">
+                {!hasZones && (
+                  <button
+                    type="button"
+                    disabled={!city}
+                    onClick={() => openEditor('zone')}
+                    title="Add zone"
+                    aria-label="Add zone"
+                    className="rounded-md border border-gray-200 px-2 py-1.5 text-xs font-medium text-gray-700 hover:bg-amber-50 disabled:opacity-40"
+                  >
+                    <Plus className="inline h-3.5 w-3.5" /> Zone
+                  </button>
+                )}
+                <button
+                  type="button"
+                  disabled={!city}
+                  onClick={() => openEditor('area', undefined, zone?.id ?? null, 'area')}
+                  title="Add service area"
+                  aria-label="Add service area"
+                  className="rounded-md border border-gray-200 px-2 py-1.5 text-xs font-medium text-gray-700 hover:bg-amber-50 disabled:opacity-40"
+                >
+                  <Plus className="inline h-3.5 w-3.5" /> Area
+                </button>
+              </div>
+            )}
           </div>
           <div className="max-h-[520px] overflow-y-auto p-2">
-            {showingCityAreas ? city?.areas?.map((entry) => (
-              <div key={entry.id} className="flex items-center justify-between gap-2 rounded-md px-2.5 py-2 hover:bg-gray-50">
-                <div className="min-w-0"><div className="flex items-center gap-2"><p className="truncate text-sm font-medium text-gray-800">{entry.name}</p><LocationTypeBadge type={entry.type} /></div><Status enabled={entry.enabled !== false} /></div>
-                <RowActions location={{ ...entry, enabled: entry.enabled !== false }} canEdit={canManageLocations} onEdit={() => openEditor('area', entry)} onToggle={() => toggle('area', entry)} onDelete={() => remove('area', entry)} />
-              </div>
-            )) : city?.zones?.map((entry) => (
-              <div key={entry.id} onClick={() => setSelectedZoneId(entry.id)} className={`flex cursor-pointer items-center justify-between gap-2 rounded-md px-2.5 py-2 ${entry.id === zone?.id ? 'bg-amber-50 ring-1 ring-amber-200' : 'hover:bg-gray-50'}`}>
-                <div className="min-w-0"><div className="flex items-center gap-2"><p className="truncate text-sm font-medium text-gray-800">{entry.name}</p><LocationTypeBadge type={entry.type} /></div><Status enabled={entry.enabled !== false} /></div>
-                <RowActions location={{ ...entry, enabled: entry.enabled !== false }} canEdit={canManageLocations} onEdit={() => openEditor('zone', entry)} onToggle={() => toggle('zone', entry)} onDelete={() => remove('zone', entry)} />
+            {insideAreas.map((entry) => (
+              <div
+                key={entry.id}
+                className="flex items-center justify-between gap-2 rounded-md px-2.5 py-2 hover:bg-gray-50"
+              >
+                <div className="min-w-0">
+                  <p className="truncate text-sm font-medium text-gray-800">{entry.name}</p>
+                  <Status enabled={entry.enabled !== false} />
+                </div>
+                <RowActions
+                  location={{ ...entry, enabled: entry.enabled !== false }}
+                  canEdit={canManageLocations}
+                  onEdit={() => openEditor('area', entry, zone?.id ?? null, 'area')}
+                  onToggle={() => toggle('area', entry, zone?.id ?? null)}
+                  onDelete={() => remove('area', entry, zone?.id ?? null)}
+                />
               </div>
             ))}
-            {city && showingCityAreas && !city.areas?.length && <p className="px-3 py-5 text-sm text-gray-500">No areas in this city.</p>}
-            {city && !showingCityAreas && !city.zones?.length && <p className="px-3 py-5 text-sm text-gray-500">No zones in this city.</p>}
-            {!loading && !city && <div className="flex flex-col items-center px-4 py-12 text-center text-gray-400"><Layers className="mb-2 h-6 w-6" /><p className="text-sm font-medium text-gray-600">Select a city</p><p className="mt-1 text-xs">Please select a city from the left to view and manage its zones.</p></div>}
+            {city && insideAreas.length === 0 && (
+              <div className="flex flex-col items-center px-4 py-12 text-center text-gray-400">
+                <MapPin className="mb-2 h-6 w-6" />
+                <p className="text-sm font-medium text-gray-600">
+                  {hasZones && !zone ? 'Select a zone or add an area' : 'Set up the inside of this city'}
+                </p>
+                <p className="mt-1 text-xs">
+                  {hasZones && !zone
+                    ? 'Choose a zone to manage its service areas, or add areas to the entire city.'
+                    : 'Group areas into zones, or add service areas directly to the city.'}
+                </p>
+              </div>
+            )}
+            {!city && !loading && (
+              <div className="flex flex-col items-center px-4 py-12 text-center text-gray-400">
+                <Layers className="mb-2 h-6 w-6" />
+                <p className="text-sm font-medium text-gray-600">Select a city</p>
+                <p className="mt-1 text-xs">Choose a city to view and manage its service areas.</p>
+              </div>
+            )}
           </div>
         </section>
 
-        {!showingCityAreas && <section aria-label="Nearby towns or areas">
+        <section aria-label="Outside the city nearby towns">
           <div className="flex h-14 items-center justify-between border-b border-gray-100 px-4">
-            <div><h2 className="text-sm font-semibold text-gray-900">Nearby towns or areas</h2><p className="truncate text-xs text-gray-500">{zone?.name || (city ? `${city.name} · Nearby towns or areas` : 'Choose a city')}</p></div>
-            {canManageLocations && <button type="button" disabled={!city} onClick={() => openEditor('area')} title="Add area" aria-label="Add area" className="rounded-md p-1.5 text-gray-500 hover:bg-amber-50 hover:text-amber-700 disabled:opacity-40"><Plus className="h-4 w-4" /></button>}
+            <div className="min-w-0">
+              <h2 className="text-sm font-semibold text-gray-900">Outside the city</h2>
+              <p className="truncate text-xs text-gray-500">
+                {city?.name || 'Choose a city'}
+              </p>
+            </div>
+            {canManageLocations && (
+              <button
+                type="button"
+                disabled={!city}
+                onClick={() => openEditor('area', undefined, null, 'town')}
+                title="Add nearby town"
+                aria-label="Add nearby town"
+                className="inline-flex items-center gap-1 rounded-md border border-gray-200 px-2 py-1.5 text-xs font-medium text-gray-700 hover:bg-amber-50 disabled:opacity-40"
+              >
+                <Plus className="h-3.5 w-3.5" /> Town
+              </button>
+            )}
           </div>
           <div className="max-h-[520px] overflow-y-auto p-2">
-            {(zone?.areas ?? city?.areas)?.map((entry) => (
-              <div key={entry.id} className="flex items-center justify-between gap-2 rounded-md px-2.5 py-2 hover:bg-gray-50">
-                <div className="min-w-0"><div className="flex items-center gap-2"><p className="truncate text-sm font-medium text-gray-800">{entry.name}</p><span className="shrink-0 rounded bg-gray-100 px-1.5 py-0.5 text-[10px] font-medium uppercase text-gray-600">{entry.type === 'town' ? 'Town' : 'Area'}</span></div><Status enabled={entry.enabled !== false} /></div>
-                <RowActions location={{ ...entry, enabled: entry.enabled !== false }} canEdit={canManageLocations} onEdit={() => openEditor('area', entry)} onToggle={() => toggle('area', entry)} onDelete={() => remove('area', entry)} />
+            {outsideTowns.map(({ location, zoneId }) => (
+              <div
+                key={`${zoneId || city?.id}:${location.id}`}
+                className="flex items-center justify-between gap-2 rounded-md px-2.5 py-2 hover:bg-gray-50"
+              >
+                <div className="min-w-0">
+                  <div className="flex items-center gap-2">
+                    <p className="truncate text-sm font-medium text-gray-800">{location.name}</p>
+                    <LocationTypeBadge type="town" />
+                  </div>
+                  <Status enabled={location.enabled !== false} />
+                </div>
+                <RowActions
+                  location={{ ...location, enabled: location.enabled !== false }}
+                  canEdit={canManageLocations}
+                  onEdit={() => openEditor('area', location, zoneId, 'town')}
+                  onToggle={() => toggle('area', location, zoneId)}
+                  onDelete={() => remove('area', location, zoneId)}
+                />
               </div>
             ))}
-            {(zone || city) && !(zone?.areas ?? city?.areas)?.length && <p className="px-3 py-5 text-sm text-gray-500">No areas {zone ? 'in this zone' : 'in this city'}.</p>}
-            {!city && !loading && <div className="flex flex-col items-center px-4 py-12 text-center text-gray-400"><MapPin className="mb-2 h-6 w-6" /><p className="text-sm font-medium text-gray-600">Select a city</p><p className="mt-1 text-xs">Please select a city to view and manage its areas, with or without a zone.</p></div>}
+            {city && outsideTowns.length === 0 && (
+              <div className="flex flex-col items-center px-4 py-12 text-center text-gray-400">
+                <MapPin className="mb-2 h-6 w-6" />
+                <p className="text-sm font-medium text-gray-600">Add nearby towns</p>
+                <p className="mt-1 text-xs">Let partners accept jobs in towns outside the city.</p>
+              </div>
+            )}
+            {!city && !loading && (
+              <div className="px-4 py-12 text-center text-sm text-gray-400">
+                Select a city to manage nearby towns.
+              </div>
+            )}
           </div>
-        </section>}
+        </section>
       </div>
 
       {editor && <LocationEditor editor={editor} saving={saving} onClose={() => setEditor(null)} onSave={saveEditor} />}

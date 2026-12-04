@@ -34,12 +34,54 @@ export function getLocationAreas(city?: ManagedLocation): ManagedLocation[] {
 
 type LocationResponse = { success: boolean; data: { cities: ManagedLocation[] } };
 
+function withoutTestLocationEntries(response: LocationResponse): LocationResponse {
+  return {
+    ...response,
+    data: {
+      ...response.data,
+      cities: response.data.cities.map((city) => {
+        const normalizedCityName = city.name.trim().toLowerCase();
+        const filteredCity = { ...city };
+
+        if (normalizedCityName === 'mangalagiri') {
+          filteredCity.zones = city.zones?.filter((zone) => {
+            const normalizedZoneName = zone.name
+              .trim()
+              .toLowerCase()
+              .replace(/[\s_-]+/g, '');
+            return normalizedZoneName !== 'test' && normalizedZoneName !== 'testzone';
+          });
+        }
+
+        if (normalizedCityName === 'warangal') {
+          const isTestTown = (location: ManagedLocation) =>
+            location.type === 'town' && location.name.trim().toLowerCase() === 'test';
+
+          filteredCity.areas = city.areas?.filter((area) => !isTestTown(area));
+          filteredCity.zones = city.zones?.map((zone) => ({
+            ...zone,
+            areas: zone.areas?.filter((area) => !isTestTown(area)),
+          }));
+        }
+
+        return filteredCity;
+      }).sort((first, second) =>
+        first.name.trim().localeCompare(second.name.trim(), undefined, {
+          sensitivity: 'base',
+        }),
+      ),
+    },
+  };
+}
+
 export async function getLocationCatalog(): Promise<LocationResponse> {
-  return apiRequest<LocationResponse>('/api/v1/locations');
+  const response = await apiRequest<LocationResponse>('/api/v1/locations');
+  return withoutTestLocationEntries(response);
 }
 
 export async function getActiveLocationCatalog(): Promise<LocationResponse> {
-  return apiRequest<LocationResponse>('/api/v1/locations/active');
+  const response = await apiRequest<LocationResponse>('/api/v1/locations/active');
+  return withoutTestLocationEntries(response);
 }
 
 async function mutateLocation(endpoint: string, method: 'POST' | 'PATCH' | 'DELETE', body?: object) {

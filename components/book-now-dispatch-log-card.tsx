@@ -155,12 +155,23 @@ function stageCandidates(area: DispatchAreaLog, stage: string): DispatchCandidat
   return (area.candidates || []).filter((candidate) => candidate.dispatchStage === stage);
 }
 
-function whatsappStatusLabel(status?: WorkWhatsAppDispatchStatus["status"]): string {
+function whatsappStatusLabel(
+  status?: WorkWhatsAppDispatchStatus["status"],
+  statusRefreshError?: string,
+): string {
+  if (statusRefreshError) return "Status unavailable";
   if (!status) return "Not sent";
   return status === "sending" ? "Sending" : status.charAt(0).toUpperCase() + status.slice(1);
 }
 
-function whatsappStatusClass(status?: WorkWhatsAppDispatchStatus["status"]): string {
+function whatsappStatusClass(
+  status?: WorkWhatsAppDispatchStatus["status"],
+  statusRefreshError?: string,
+): string {
+  if (statusRefreshError) return "bg-amber-50 text-amber-700";
+  if (status === "sent" || status === "delivered" || status === "read") {
+    return "bg-emerald-50 text-emerald-700";
+  }
   if (status === "queued") return "bg-blue-50 text-blue-700";
   if (status === "sending") return "bg-amber-50 text-amber-700";
   if (status === "failed") return "bg-red-50 text-red-700";
@@ -230,6 +241,7 @@ function AreaCandidates({
           );
           const pushScheduledAt =
             !candidate.notifiedAt && stage === "all" ? scheduledNotificationAt : undefined;
+          const whatsappStatus = getWhatsAppStatus(candidate.partnerUid);
 
           return (
             <div key={`${candidate.partnerUid || candidate.partnerId || candidate.name}-${index}`} className="rounded-md border border-gray-100 p-2.5">
@@ -287,8 +299,19 @@ function AreaCandidates({
                       ? `Push at ${formatTime(pushScheduledAt)}`
                       : "Push not confirmed"}
                 </span>
-                <span className={`rounded px-2 py-0.5 text-[11px] font-medium ${whatsappStatusClass(getWhatsAppStatus(candidate.partnerUid)?.status)}`}>
-                  WhatsApp {whatsappStatusLabel(getWhatsAppStatus(candidate.partnerUid)?.status)}
+                <span
+                  className={`rounded px-2 py-0.5 text-[11px] font-medium ${whatsappStatusClass(whatsappStatus?.status, whatsappStatus?.statusRefreshError)}`}
+                  title={
+                    whatsappStatus?.statusRefreshError ||
+                    whatsappStatus?.lastError ||
+                    undefined
+                  }
+                >
+                  WhatsApp{" "}
+                  {whatsappStatusLabel(
+                    whatsappStatus?.status,
+                    whatsappStatus?.statusRefreshError,
+                  )}
                 </span>
                 {candidate.partnerUid ? (
                   <Button
@@ -340,6 +363,12 @@ export function BookNowDispatchLogCard({ task }: BookNowDispatchLogCardProps) {
     queryKey: ["task-whatsapp-dispatch-status", task.taskId],
     queryFn: () => getWorkWhatsAppDispatchStatuses(task.taskId),
     enabled: Boolean(task.taskId),
+    refetchInterval: (query) =>
+      query.state.data?.data?.some((status) =>
+        ["sending", "queued", "sent"].includes(status.status),
+      )
+        ? 10000
+        : false,
   });
   const whatsappStatuses = new Map(
     (whatsappStatusResponse?.data || []).map((status) => [`${status.partnerUid}:${status.stage}`, status]),
