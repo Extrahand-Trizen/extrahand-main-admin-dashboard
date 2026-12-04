@@ -289,6 +289,16 @@ export const getRoundRobinTeamSettings = async (): Promise<RoundRobinTeamSetting
   return res?.data;
 };
 
+export const getWorksTeamMembers = async (): Promise<
+  Array<Pick<RoundRobinMember, 'userId' | 'name'>>
+> => {
+  const res = await apiRequest<{
+    success: boolean;
+    data: { teamMembers: Array<Pick<RoundRobinMember, 'userId' | 'name'>> };
+  }>('/api/v1/tasks/works-team-members');
+  return res?.data.teamMembers ?? [];
+};
+
 export const updateRoundRobinTeamSettings = async (
   emails: string[],
 ): Promise<RoundRobinTeamSettingsData> => {
