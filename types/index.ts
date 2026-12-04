@@ -734,6 +734,8 @@ export interface UserFilters {
   city?: string;
   workArea?: string;
   workAreaIds?: string[];
+  serviceAreaIds?: string[];
+  nearbyTownIds?: string[];
   area?: string;
   includeSummary?: boolean;
   isAadhaarVerified?: boolean;

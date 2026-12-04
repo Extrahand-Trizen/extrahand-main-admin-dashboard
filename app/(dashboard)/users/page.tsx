@@ -325,6 +325,7 @@ export default function UsersPage() {
   const [cityFilter, setCityFilter] = useState<string>("all");
   const [zoneFilter, setZoneFilter] = useState<string>("all");
   const [areaFilter, setAreaFilter] = useState<string>("all");
+  const [nearbyTownFilter, setNearbyTownFilter] = useState<string>("all");
   const [createdFrom, setCreatedFrom] = useState<string>("");
   const [createdTo, setCreatedTo] = useState<string>("");
   const [isExporting, setIsExporting] = useState(false);
@@ -371,6 +372,7 @@ export default function UsersPage() {
         if (parsed.cityFilter !== undefined) setCityFilter(parsed.cityFilter);
         if (parsed.zoneFilter !== undefined) setZoneFilter(parsed.zoneFilter);
         if (parsed.areaFilter !== undefined) setAreaFilter(parsed.areaFilter);
+        if (parsed.nearbyTownFilter !== undefined) setNearbyTownFilter(parsed.nearbyTownFilter);
         if (parsed.createdFrom !== undefined) setCreatedFrom(parsed.createdFrom);
         if (parsed.createdTo !== undefined) setCreatedTo(parsed.createdTo);
         if (parsed.page !== undefined) setPage(parsed.page);
@@ -414,6 +416,7 @@ export default function UsersPage() {
         cityFilter,
         zoneFilter,
         areaFilter,
+        nearbyTownFilter,
         createdFrom,
         createdTo,
         page,
@@ -422,7 +425,7 @@ export default function UsersPage() {
     } catch (e) {
       console.error("Error saving filters to sessionStorage", e);
     }
-  }, [search, statusFilter, roleFilter, aadhaarFilter, registrationFilter, categoryFilter, cityFilter, zoneFilter, areaFilter, createdFrom, createdTo, page, limit, isLoaded]);
+  }, [search, statusFilter, roleFilter, aadhaarFilter, registrationFilter, categoryFilter, cityFilter, zoneFilter, areaFilter, nearbyTownFilter, createdFrom, createdTo, page, limit, isLoaded]);
 
   const {
     data: locationCatalogData,
@@ -491,19 +494,27 @@ export default function UsersPage() {
   const selectedPartnerZone = partnerCityZones.find(
     (zone) => zone.id === zoneFilter,
   );
-  const partnerCityAreas = partnerCityZones.length > 0
+  const partnerCityLocations = partnerCityZones.length > 0
     ? partnerCityZones.flatMap((zone) => getLocationAreas(zone))
     : getLocationAreas(selectedLocationCity);
-  const selectedPartnerZoneAreas = selectedPartnerZone
+  const selectedPartnerZoneLocations = selectedPartnerZone
     ? getLocationAreas(selectedPartnerZone)
     : [];
+  const partnerCityAreas = partnerCityLocations.filter((location) => location.type !== "town");
+  const partnerCityTowns = partnerCityLocations.filter((location) => location.type === "town");
+  const selectedPartnerZoneAreas = selectedPartnerZoneLocations.filter((location) => location.type !== "town");
+  const selectedPartnerZoneTowns = selectedPartnerZoneLocations.filter((location) => location.type === "town");
   const partnerAreaOptions =
     partnerCityZones.length > 0
       ? selectedPartnerZoneAreas
       : partnerCityAreas;
+  const partnerTownOptions =
+    partnerCityZones.length > 0
+      ? selectedPartnerZoneTowns
+      : partnerCityTowns;
   const partnerAreaIdsInScope = selectedPartnerZone
-    ? selectedPartnerZoneAreas
-    : partnerCityAreas;
+    ? selectedPartnerZoneLocations
+    : partnerCityLocations;
   const isPartnerAreaFilterVisible =
     partnerCityZones.length > 0
       ? Boolean(selectedPartnerZone && selectedPartnerZoneAreas.length > 0)
@@ -524,6 +535,18 @@ export default function UsersPage() {
           : partnerAreaIdsInScope.map((area) => area.id)
         : [selectedLocationCity.id]
       : undefined;
+  const partnerServiceAreaIds =
+    isPartnerCitySelected &&
+    isPartnerAreaFilterVisible &&
+    areaFilter !== "all" &&
+    partnerAreaOptions.some((area) => area.id === areaFilter)
+      ? [areaFilter]
+      : undefined;
+  const partnerNearbyTownIds =
+    isPartnerCitySelected &&
+    partnerTownOptions.some((town) => town.id === nearbyTownFilter)
+      ? [nearbyTownFilter]
+      : undefined;
   const activeUserFilters: UserFilters = {
     search: search || undefined,
     status: statusFilter !== "all" ? statusFilter : undefined,
@@ -535,6 +558,8 @@ export default function UsersPage() {
         ? selectedCityFilter
         : undefined,
     workAreaIds: partnerWorkAreaIds,
+    serviceAreaIds: partnerServiceAreaIds,
+    nearbyTownIds: partnerNearbyTownIds,
     area:
       !isPartnerRole &&
       selectedCityFilter.trim().toLowerCase() === "hyderabad" &&
@@ -594,6 +619,7 @@ export default function UsersPage() {
       selectedCityFilter,
       zoneFilter,
       areaFilter,
+      nearbyTownFilter,
       partnerWorkAreaIds,
       createdFrom,
       createdTo,
@@ -985,6 +1011,7 @@ export default function UsersPage() {
                   setCityFilter(value);
                   setZoneFilter("all");
                   setAreaFilter("all");
+                  setNearbyTownFilter("all");
                   setPage(1);
                 }}
               >
@@ -1024,6 +1051,7 @@ export default function UsersPage() {
                     onValueChange={(value) => {
                       setZoneFilter(value);
                       setAreaFilter("all");
+                      setNearbyTownFilter("all");
                       setPage(1);
                     }}
                   >
@@ -1061,6 +1089,33 @@ export default function UsersPage() {
                       {partnerAreaOptions.map((area) => (
                         <SelectItem key={area.id} value={area.id}>
                           {area.name}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+              )}
+            {isPartnerRole &&
+              selectedCityFilter !== "all" &&
+              partnerTownOptions.length > 0 &&
+              (partnerCityZones.length === 0 || Boolean(selectedPartnerZone)) && (
+                <div className="space-y-2">
+                  <Label htmlFor="nearbyTown">Nearby Town</Label>
+                  <Select
+                    value={nearbyTownFilter}
+                    onValueChange={(value) => {
+                      setNearbyTownFilter(value);
+                      setPage(1);
+                    }}
+                  >
+                    <SelectTrigger id="nearbyTown">
+                      <SelectValue placeholder="All nearby towns" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="all">All nearby towns</SelectItem>
+                      {partnerTownOptions.map((town) => (
+                        <SelectItem key={town.id} value={town.id}>
+                          {town.name}
                         </SelectItem>
                       ))}
                     </SelectContent>
@@ -1144,6 +1199,7 @@ export default function UsersPage() {
                   setCityFilter("all");
                   setZoneFilter("all");
                   setAreaFilter("all");
+                  setNearbyTownFilter("all");
                   setCreatedFrom("");
                   setCreatedTo("");
                   setPage(1);
