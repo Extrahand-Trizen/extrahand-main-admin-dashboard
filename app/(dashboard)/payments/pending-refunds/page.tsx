@@ -55,7 +55,7 @@ export default function PendingRefundsPage() {
   const [page, setPage] = useState(1);
   const [search, setSearch] = useState("");
   const [debouncedSearch, setDebouncedSearch] = useState("");
-  const [postedBy, setPostedBy] = useState<"all" | "customer" | "team_member">("all");
+  const [postedBy, setPostedBy] = useState<"all" | "customer" | "team_member">("customer");
 
   useEffect(() => {
     const timeout = window.setTimeout(() => setDebouncedSearch(search.trim()), 300);
@@ -73,6 +73,7 @@ export default function PendingRefundsPage() {
       }),
     enabled: hasPermission("payment.list"),
     retry: false,
+    staleTime: 30_000,
   });
 
   if (!hasPermission("payment.list")) {

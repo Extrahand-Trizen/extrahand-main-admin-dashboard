@@ -23,7 +23,6 @@ import { ApiResponse } from "@/types";
 import { useAuth } from "@/lib/hooks/useAuth";
 import { toast } from "sonner";
 import { getLocationCatalog, ManagedLocation } from "@/lib/api/locations";
-import { getTaskPostedEmailSettings } from "@/lib/api/admin";
 import {
   getEligibleAssignmentPartners,
   getEligiblePartnerAreaData,
@@ -71,10 +70,6 @@ function normalizeArea(value: string | undefined): string {
   return String(value || "").toLowerCase().replace(/[-_\s]+/g, "");
 }
 
-function normalizePhone(value: string | undefined): string {
-  return (value || "").replace(/\D/g, "").slice(-10);
-}
-
 function cityAreas(city: ManagedLocation): ManagedLocation[] {
   if (city.areas?.length) return city.areas;
   return (city.zones || []).flatMap((zone) => zone.areas || []);
@@ -104,12 +99,6 @@ export function AssignmentManagementPage() {
     staleTime: 30 * 1000,
     refetchOnWindowFocus: false,
     refetchOnMount: false,
-  });
-  const taskPostedEmailSettingsQuery = useQuery({
-    queryKey: ["task-posted-email-settings"],
-    queryFn: getTaskPostedEmailSettings,
-    staleTime: 30 * 1000,
-    refetchOnWindowFocus: false,
   });
   const locationCatalogQuery = useQuery({
     queryKey: ["assignment-management-location-catalog"],
@@ -156,12 +145,6 @@ export function AssignmentManagementPage() {
       toast.error(locationCatalogQuery.error.message || "Failed to load locations");
     }
   }, [locationCatalogQuery.isError, locationCatalogQuery.error]);
-
-  useEffect(() => {
-    if (taskPostedEmailSettingsQuery.isError) {
-      toast.error(taskPostedEmailSettingsQuery.error.message || "Failed to load task-posted exclusions");
-    }
-  }, [taskPostedEmailSettingsQuery.isError, taskPostedEmailSettingsQuery.error]);
 
   const locationCities = useMemo(() => locationCatalogQuery.data || [], [locationCatalogQuery.data]);
 
@@ -219,8 +202,6 @@ export function AssignmentManagementPage() {
         .map((partner) => [partner.profileId, partner]),
     ).values());
   };
-  const allExcludedPhones = taskPostedEmailSettingsQuery.data?.excludedPhones || [];
-  const excludedPhoneSet = new Set(allExcludedPhones.map(normalizePhone).filter(Boolean));
   const getEligiblePartnersForArea = (
     area: string,
     workType = areaWorkTypeFilter,
@@ -232,8 +213,7 @@ export function AssignmentManagementPage() {
       const normalizedArea = normalizeArea(area);
       return normalizedPartnerArea === normalizedArea || normalizedPartnerArea.includes(normalizedArea) || normalizedArea.includes(normalizedPartnerArea);
     }))
-    .filter((partner) => workType !== "book_now" || category === "all" || (partner.categories || []).some((item) => item.toLowerCase() === category.toLowerCase()))
-    .filter((partner) => !excludedPhoneSet.has(normalizePhone(partner.phone)));
+    .filter((partner) => workType !== "book_now" || category === "all" || (partner.categories || []).some((item) => item.toLowerCase() === category.toLowerCase()));
   const getDisplayedAreaPartnerCount = (
     area: string,
     workType = areaWorkTypeFilter,

@@ -17,6 +17,12 @@ export async function listUsers(filters?: UserFilters): Promise<ApiResponse<User
   if (filters?.workAreaIds?.length) {
     params.append('workAreaIds', filters.workAreaIds.join(','));
   }
+  if (filters?.serviceAreaIds?.length) {
+    params.append('serviceAreaIds', filters.serviceAreaIds.join(','));
+  }
+  if (filters?.nearbyTownIds?.length) {
+    params.append('nearbyTownIds', filters.nearbyTownIds.join(','));
+  }
   if (filters?.area && filters.area !== 'all') params.append('area', filters.area);
   if (typeof filters?.includeSummary === 'boolean') {
     params.append('includeSummary', String(filters.includeSummary));

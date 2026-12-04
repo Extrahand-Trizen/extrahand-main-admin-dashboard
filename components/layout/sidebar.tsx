@@ -34,7 +34,6 @@ const navigation: Array<{
   permission?: string;
   superAdminOnly?: boolean;
   operationsAdminOrSuperAdmin?: boolean;
-  excludeOperationsAdmin?: boolean;
 }> = [
   { name: 'Dashboard', href: '/dashboard', icon: LayoutDashboard },
   {
@@ -60,7 +59,6 @@ const navigation: Array<{
     href: '/locations',
     icon: MapPin,
     permission: 'user.list',
-    excludeOperationsAdmin: true,
   },
   {
     name: 'Works',
@@ -160,7 +158,6 @@ export function Sidebar({ isMobileOpen = false, onClose }: SidebarProps) {
   const filteredNavigation = navigation.filter((item) => {
     if (item.superAdminOnly && !isSuperAdmin) return false;
     if (item.operationsAdminOrSuperAdmin && !isSuperAdmin && !isOperationsAdminRole) return false;
-    if (item.excludeOperationsAdmin && isOperationsAdminRole) return false;
     if (isPaymentsOnlyRole && item.href === '/dashboard') return false;
     if (!item.permission) return true;
     return hasPermission(item.permission);
