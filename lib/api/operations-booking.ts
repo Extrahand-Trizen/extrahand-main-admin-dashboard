@@ -154,6 +154,8 @@ export async function createOperationsBooking(payload: {
   scheduledTimeStart: string;
   scheduledTimeEnd: string;
   timeSlot: 'morning' | 'midday' | 'afternoon' | 'evening';
+  paymentReference?: string;
+  couponApplied?: boolean;
   razorpayPaymentId?: string;
   checkoutAttemptId: string;
 }): Promise<ApiResponse<{ order: { orderId: string }; tasks: Task[] }>> {
@@ -174,12 +176,13 @@ export async function createOperationsBooking(payload: {
 export async function linkOperationsBookingPayment(
   orderId: string,
   paymentReference: string,
+  couponApplied: boolean,
 ): Promise<ApiResponse<{ order: { orderId: string }; tasks: Task[] }>> {
   const response = await apiRequest<ApiResponse<{ order: { orderId: string }; tasks: Task[] }>>(
     `/api/v1/tasks/operations/${encodeURIComponent(orderId)}/payment`,
     {
       method: 'POST',
-      body: JSON.stringify({ paymentReference }),
+      body: JSON.stringify({ paymentReference, couponApplied }),
     },
     { throwOnError: true },
   );

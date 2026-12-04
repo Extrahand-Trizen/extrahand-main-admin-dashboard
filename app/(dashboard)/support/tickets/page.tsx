@@ -14,6 +14,7 @@ import {
   CheckCircle,
   Clock,
   XCircle,
+  Trash2,
 } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -49,19 +50,19 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
-import { listTickets, updateTicketStatus } from "@/lib/api/support";
+import { deleteTicket, listTickets, updateTicketStatus } from "@/lib/api/support";
 import { usePermissions } from "@/lib/hooks/usePermissions";
-import { formatDate, formatDateTime } from "@/lib/utils";
+import { formatDate } from "@/lib/utils";
 import { toast } from "sonner";
 import { SupportTicket } from "@/types";
 import Link from "next/link";
-import { Skeleton } from "@/components/ui/skeleton";
 import { TableSkeleton } from "@/components/LoadingSkeleton";
+import { useRouter } from "next/navigation";
 
 const statusColors: Record<string, string> = {
   new: "secondary",
   read: "warning",
-  replied: "success",
+  replied: "warning",
   closed: "default",
 };
 
@@ -73,8 +74,9 @@ const statusIcons: Record<string, any> = {
 };
 
 export default function SupportTicketsPage() {
+  const router = useRouter();
   const queryClient = useQueryClient();
-  const { hasPermission } = usePermissions();
+  const { hasPermission, isSuperAdmin } = usePermissions();
 
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState<string>("all");
@@ -83,12 +85,25 @@ export default function SupportTicketsPage() {
   const [selectedTicket, setSelectedTicket] = useState<SupportTicket | null>(
     null,
   );
+  const [ticketToDelete, setTicketToDelete] = useState<SupportTicket | null>(null);
   const [statusDialog, setStatusDialog] = useState<{
     open: boolean;
     status: "new" | "read" | "replied" | "closed" | null;
   }>({
     open: false,
     status: null,
+  });
+
+  const deleteTicketMutation = useMutation({
+    mutationFn: (ticketId: string) => deleteTicket(ticketId),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["tickets"] });
+      toast.success("Support ticket permanently deleted");
+      setTicketToDelete(null);
+    },
+    onError: (error: Error) => {
+      toast.error(error.message || "Failed to delete support ticket");
+    },
   });
 
   const { data, isLoading, error } = useQuery({
@@ -100,6 +115,46 @@ export default function SupportTicketsPage() {
         page,
         limit,
       }),
+    enabled: hasPermission("support.ticket.list"),
+    retry: false,
+  });
+
+  const {
+    data: statusCounts,
+    isLoading: isLoadingStatusCounts,
+    error: statusCountsError,
+  } = useQuery({
+    queryKey: ["tickets", "status-counts", search],
+    queryFn: async () => {
+      const [newTickets, pendingTickets, repliedTickets, closedTickets] =
+        await Promise.all(
+          (["new", "read", "replied", "closed"] as const).map((status) =>
+            listTickets({
+              search: search.trim() || undefined,
+              status,
+              page: 1,
+              limit: 1,
+            }),
+          ),
+        );
+      const totals = [
+        newTickets.pagination?.total,
+        pendingTickets.pagination?.total,
+        repliedTickets.pagination?.total,
+        closedTickets.pagination?.total,
+      ];
+
+      if (!totals.every((total): total is number => typeof total === "number")) {
+        throw new Error("Ticket status counts were not included in the response");
+      }
+
+      return {
+        new: totals[0],
+        pending: totals[1],
+        replied: totals[2],
+        closed: totals[3],
+      };
+    },
     enabled: hasPermission("support.ticket.list"),
     retry: false,
   });
@@ -215,6 +270,35 @@ export default function SupportTicketsPage() {
         </CardContent>
       </Card>
 
+      {/* Ticket Status Counts */}
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        {(
+          [
+            ["New", statusCounts?.new],
+            ["Pending", statusCounts?.pending],
+            ["Replied", statusCounts?.replied],
+            ["Closed", statusCounts?.closed],
+          ] as const
+        ).map(([label, count]) => (
+          <Card
+            key={label}
+            className="flex items-center justify-between px-4 py-2.5"
+          >
+            <CardTitle className="text-sm font-medium text-gray-600">
+              {label}
+            </CardTitle>
+            <div className="text-xl font-bold text-gray-900">
+              {isLoadingStatusCounts ? "—" : count?.toLocaleString() ?? "—"}
+            </div>
+          </Card>
+        ))}
+      </div>
+      {statusCountsError && (
+        <p className="text-sm text-red-600">
+          Failed to load ticket status counts. Please try again.
+        </p>
+      )}
+
       {/* Tickets Table */}
       <Card>
         <CardHeader>
@@ -226,14 +310,6 @@ export default function SupportTicketsPage() {
           </div>
         </CardHeader>
         <CardContent>
-          {data?.warning && (
-            <p
-              role="status"
-              className="mb-4 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900"
-            >
-              {data.warning}
-            </p>
-          )}
           {isLoading ? (
             <TableSkeleton rows={5} />
           ) : error ? (
@@ -247,78 +323,110 @@ export default function SupportTicketsPage() {
           ) : (
             <>
               <div className="rounded-md border border-gray-200 overflow-hidden">
-                <Table>
+                <Table className="table-fixed">
                   <TableHeader>
                     <TableRow>
-                      <TableHead className="hidden sm:table-cell">
+                      <TableHead className="w-[42%] sm:w-[38%]">
                         Ticket
                       </TableHead>
-                      <TableHead className="sm:hidden">Details</TableHead>
-                      <TableHead className="hidden md:table-cell">
-                        From
+                      <TableHead className="w-[30%] sm:w-[25%] md:w-[22%]">
+                        Customer
                       </TableHead>
-                      <TableHead className="hidden lg:table-cell">
+                      <TableHead className="hidden md:table-cell md:w-[15%]">
                         Status
                       </TableHead>
-                      <TableHead className="hidden lg:table-cell">
+                      <TableHead className="hidden lg:table-cell lg:w-[16%]">
                         Created
                       </TableHead>
-                      <TableHead className="text-right">Actions</TableHead>
+                      <TableHead className="w-[4.5rem] text-right sm:w-[5rem]">Actions</TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
                     {tickets.map((ticket) => {
                       const StatusIcon =
                         statusIcons[ticket.status] || MessageSquare;
+                      const customerId = ticket.userId || ticket.userUid;
                       return (
-                        <TableRow key={ticket._id}>
-                          <TableCell>
-                            <div className="flex flex-col sm:flex-row sm:items-center gap-2">
-                              <div className="flex items-center gap-3">
-                                <div className="flex items-center justify-center w-10 h-10 rounded-full bg-green-100 text-green-700">
-                                  <MessageSquare className="h-5 w-5" />
+                        <TableRow
+                          key={ticket._id}
+                          role="link"
+                          tabIndex={0}
+                          aria-label={`View support ticket: ${ticket.subject}`}
+                          className="cursor-pointer hover:bg-amber-50/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-amber-500"
+                          onClick={() => router.push(`/support/tickets/${ticket._id}`)}
+                          onKeyDown={(event) => {
+                            if (event.target !== event.currentTarget) return;
+                            if (event.key === "Enter" || event.key === " ") {
+                              event.preventDefault();
+                              router.push(`/support/tickets/${ticket._id}`);
+                            }
+                          }}
+                        >
+                          <TableCell className="w-[42%] sm:w-[38%]">
+                            <div className="flex items-start gap-3">
+                              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-amber-100 text-amber-800">
+                                <MessageSquare className="h-5 w-5" />
+                              </div>
+                              <div className="min-w-0 flex-1">
+                                <div className="line-clamp-1 break-all font-medium text-gray-900">
+                                  {ticket.subject}
                                 </div>
-                                <div className="min-w-0 flex-1">
-                                  <div className="font-medium text-gray-900 truncate">
-                                    {ticket.subject}
-                                  </div>
-                                  <div className="text-sm text-gray-500 truncate line-clamp-1">
-                                    {ticket.message}
-                                  </div>
+                                <div className="line-clamp-2 break-words text-sm text-gray-500">
+                                  {ticket.message}
+                                </div>
+                                <div className="mt-2 md:hidden">
+                                  <Badge variant={statusColors[ticket.status] as any}>
+                                    {ticket.status}
+                                  </Badge>
                                 </div>
                               </div>
-                              <div className="flex items-center gap-2 sm:hidden">
-                                <Badge
-                                  variant={statusColors[ticket.status] as any}
+                            </div>
+                          </TableCell>
+                          <TableCell className="w-[30%] break-words sm:w-[25%] md:w-[22%]">
+                            <div className="min-w-0">
+                              {customerId ? (
+                                <Link
+                                  className="break-all text-sm font-medium text-amber-800 hover:underline"
+                                  href={`/users/${encodeURIComponent(customerId)}`}
+                                  onClick={(event) => event.stopPropagation()}
                                 >
-                                  {ticket.status}
-                                </Badge>
+                                  {ticket.name}
+                                </Link>
+                              ) : (
+                                <div className="break-all text-sm font-medium text-gray-900">
+                                  {ticket.name}
+                                </div>
+                              )}
+                              <div className="mt-1 break-all text-xs text-gray-700">
+                                {ticket.phone || ticket.mobile || ticket.phoneNumber || "No phone number"}
                               </div>
+                              {ticket.email && (
+                                <div className="mt-1 hidden break-all text-xs text-gray-500 sm:block">
+                                  {ticket.email}
+                                </div>
+                              )}
                             </div>
                           </TableCell>
-                          <TableCell className="hidden md:table-cell">
-                            <div>
-                              <div className="text-sm font-medium text-gray-900">
-                                {ticket.name}
-                              </div>
-                              <div className="text-xs text-gray-500">
-                                {ticket.email}
-                              </div>
-                            </div>
-                          </TableCell>
-                          <TableCell className="hidden lg:table-cell">
+                          <TableCell className="hidden md:table-cell md:w-[15%]">
                             <Badge variant={statusColors[ticket.status] as any}>
                               <StatusIcon className="mr-1 h-3 w-3" />
                               {ticket.status}
                             </Badge>
                           </TableCell>
-                          <TableCell className="hidden lg:table-cell text-sm text-gray-500">
+                          <TableCell className="hidden lg:table-cell lg:w-[16%] text-sm text-gray-500">
                             {formatDate(ticket.createdAt)}
                           </TableCell>
-                          <TableCell className="text-right">
+                          <TableCell
+                            className="w-[4.5rem] text-right sm:w-[5rem]"
+                            onClick={(event) => event.stopPropagation()}
+                          >
                             <DropdownMenu>
                               <DropdownMenuTrigger asChild>
-                                <Button variant="ghost" size="sm">
+                                <Button
+                                  variant="ghost"
+                                  size="icon"
+                                  aria-label={`Actions for ${ticket.subject}`}
+                                >
                                   <MoreVertical className="h-4 w-4" />
                                 </Button>
                               </DropdownMenuTrigger>
@@ -372,6 +480,15 @@ export default function SupportTicketsPage() {
                                       </DropdownMenuItem>
                                     )}
                                   </>
+                                )}
+                                {isSuperAdmin && ticket.source !== "Support Service" && (
+                                  <DropdownMenuItem
+                                    className="text-amber-800 focus:bg-amber-50 focus:text-amber-900"
+                                    onSelect={() => setTicketToDelete(ticket)}
+                                  >
+                                    <Trash2 className="mr-2 h-4 w-4" />
+                                    Delete Ticket
+                                  </DropdownMenuItem>
                                 )}
                               </DropdownMenuContent>
                             </DropdownMenu>
@@ -464,6 +581,38 @@ export default function SupportTicketsPage() {
               disabled={updateStatusMutation.isPending}
             >
               {updateStatusMutation.isPending ? "Updating..." : "Confirm"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog
+        open={Boolean(ticketToDelete)}
+        onOpenChange={(open) => {
+          if (!deleteTicketMutation.isPending && !open) setTicketToDelete(null);
+        }}
+      >
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Delete support ticket?</DialogTitle>
+            <DialogDescription>
+              {`This permanently deletes "${ticketToDelete?.subject || "this ticket"}". This action cannot be undone.`}
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button
+              variant="outline"
+              onClick={() => setTicketToDelete(null)}
+              disabled={deleteTicketMutation.isPending}
+            >
+              Cancel
+            </Button>
+            <Button
+              variant="destructive"
+              onClick={() => ticketToDelete && deleteTicketMutation.mutate(ticketToDelete._id)}
+              disabled={deleteTicketMutation.isPending}
+            >
+              {deleteTicketMutation.isPending ? "Deleting..." : "Delete Permanently"}
             </Button>
           </DialogFooter>
         </DialogContent>

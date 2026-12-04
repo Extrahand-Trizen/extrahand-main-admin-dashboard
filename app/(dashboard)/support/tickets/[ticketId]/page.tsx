@@ -8,10 +8,8 @@ import {
   Calendar,
   MessageSquare,
   User,
-  CheckCircle,
-  Clock,
-  XCircle,
-  Eye,
+  Phone,
+  Trash2,
 } from "lucide-react";
 import {
   Card,
@@ -23,9 +21,9 @@ import {
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
-import { getTicket, updateTicketStatus } from "@/lib/api/support";
+import { deleteTicket, getTicket, updateTicketStatus } from "@/lib/api/support";
 import { usePermissions } from "@/lib/hooks/usePermissions";
-import { formatDate, formatDateTime } from "@/lib/utils";
+import { formatDateTime } from "@/lib/utils";
 import { toast } from "sonner";
 import {
   Dialog,
@@ -52,7 +50,7 @@ export default function TicketDetailsPage() {
   const params = useParams();
   const router = useRouter();
   const queryClient = useQueryClient();
-  const { hasPermission } = usePermissions();
+  const { hasPermission, isSuperAdmin } = usePermissions();
   const ticketId = params.ticketId as string;
 
   const [statusDialog, setStatusDialog] = useState<{
@@ -63,6 +61,7 @@ export default function TicketDetailsPage() {
     status: null,
   });
   const [replyMessage, setReplyMessage] = useState("");
+  const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
 
   const { data, isLoading, error } = useQuery({
     queryKey: ["ticket", ticketId],
@@ -97,6 +96,18 @@ export default function TicketDetailsPage() {
     },
   });
 
+  const deleteTicketMutation = useMutation({
+    mutationFn: () => deleteTicket(ticketId),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["tickets"] });
+      toast.success("Support ticket permanently deleted");
+      router.push("/support/tickets");
+    },
+    onError: (error: Error) => {
+      toast.error(error.message || "Failed to delete support ticket");
+    },
+  });
+
   const handleStatusChange = (
     status: "new" | "read" | "replied" | "closed",
   ) => {
@@ -109,11 +120,12 @@ export default function TicketDetailsPage() {
   };
 
   const ticket = data?.data;
+  const customerId = ticket?.userId || ticket?.userUid;
 
   const statusColors: Record<string, string> = {
     new: "secondary",
     read: "warning",
-    replied: "success",
+    replied: "warning",
     closed: "default",
   };
 
@@ -173,27 +185,27 @@ export default function TicketDetailsPage() {
   }
 
   return (
-    <div className="space-y-6">
+    <div className="mx-auto min-w-0 w-full max-w-[1600px] space-y-6">
       {/* Header */}
-      <div className="flex items-center justify-between">
-        <div className="flex items-center gap-4">
+      <div className="flex flex-col gap-4 xl:flex-row xl:items-center xl:justify-between">
+        <div className="flex min-w-0 items-center gap-4">
           <Link href="/support/tickets">
             <Button variant="ghost" size="sm">
               <ArrowLeft className="mr-2 h-4 w-4" />
               Back
             </Button>
           </Link>
-          <div>
-            <h1 className="text-3xl font-bold text-gray-900">
+          <div className="min-w-0 flex-1">
+            <h1 className="break-words text-2xl font-bold text-gray-900 sm:text-3xl">
               {ticket.subject}
             </h1>
-            <p className="mt-1 text-sm text-gray-600">
-              Ticket ID: {ticket._id}
+            <p className="mt-1 truncate text-xs text-gray-500">
+              Ticket reference: {ticket._id}
             </p>
           </div>
         </div>
-        {hasPermission("support.ticket.update") && (
-          <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          {hasPermission("support.ticket.update") && (
             <Select
               value={ticket.status}
               onValueChange={(value: any) => handleStatusChange(value)}
@@ -208,13 +220,22 @@ export default function TicketDetailsPage() {
                 <SelectItem value="closed">Closed</SelectItem>
               </SelectContent>
             </Select>
-          </div>
-        )}
+          )}
+          {isSuperAdmin && ticket.source !== "Support Service" && (
+            <Button
+              variant="default"
+              onClick={() => setDeleteDialogOpen(true)}
+            >
+              <Trash2 className="mr-2 h-4 w-4" />
+              Delete
+            </Button>
+          )}
+        </div>
       </div>
 
-      <div className="grid gap-6 lg:grid-cols-3">
+      <div className="grid min-w-0 gap-6 xl:grid-cols-[minmax(0,2fr)_minmax(18rem,1fr)]">
         {/* Main Content */}
-        <div className="lg:col-span-2 space-y-6">
+        <div className="min-w-0 space-y-6">
           {/* Ticket Message */}
           <Card>
             <CardHeader>
@@ -227,7 +248,7 @@ export default function TicketDetailsPage() {
             </CardHeader>
             <CardContent>
               <div className="prose max-w-none">
-                <p className="text-sm text-gray-900 whitespace-pre-wrap leading-relaxed">
+                <p className="break-words text-sm text-gray-900 whitespace-pre-wrap leading-relaxed">
                   {ticket.message}
                 </p>
               </div>
@@ -293,7 +314,7 @@ export default function TicketDetailsPage() {
         </div>
 
         {/* Sidebar */}
-        <div className="space-y-6">
+        <div className="min-w-0 space-y-6">
           {/* Contact Information */}
           <Card>
             <CardHeader>
@@ -306,9 +327,16 @@ export default function TicketDetailsPage() {
                 </Label>
                 <div className="mt-1 flex items-center gap-2">
                   <User className="h-4 w-4 text-gray-400" />
-                  <span className="text-sm font-medium text-gray-900">
-                    {ticket.name}
-                  </span>
+                  {customerId ? (
+                    <Link
+                      className="break-all text-sm font-medium text-amber-800 hover:underline"
+                      href={`/users/${encodeURIComponent(customerId)}`}
+                    >
+                      {ticket.name}
+                    </Link>
+                  ) : (
+                    <span className="text-sm font-medium text-gray-900">{ticket.name}</span>
+                  )}
                 </div>
               </div>
               <div>
@@ -317,18 +345,21 @@ export default function TicketDetailsPage() {
                 </Label>
                 <div className="mt-1 flex items-center gap-2">
                   <Mail className="h-4 w-4 text-gray-400" />
-                  <span className="text-sm text-gray-900">
+                  <span className="break-all text-sm text-gray-900">
                     {ticket.email || "Not provided"}
                   </span>
                 </div>
               </div>
-              {ticket.userUid && (
+              {(ticket.phone || ticket.mobile || ticket.phoneNumber) && (
                 <div>
                   <Label className="text-xs font-medium text-gray-500">
-                    Customer UID
+                    Phone
                   </Label>
-                  <div className="mt-1 break-all text-sm text-gray-900">
-                    {ticket.userUid}
+                  <div className="mt-1 flex items-center gap-2">
+                    <Phone className="h-4 w-4 text-gray-400" />
+                    <span className="break-all text-sm text-gray-900">
+                      {ticket.phone || ticket.mobile || ticket.phoneNumber}
+                    </span>
                   </div>
                 </div>
               )}
@@ -439,7 +470,7 @@ export default function TicketDetailsPage() {
                     <Label className="text-xs font-medium text-gray-500">
                       User Agent
                     </Label>
-                    <div className="mt-1 text-xs text-gray-600 break-words">
+                    <div className="mt-1 break-all text-xs text-gray-600">
                       {ticket.userAgent}
                     </div>
                   </div>
@@ -475,6 +506,38 @@ export default function TicketDetailsPage() {
               disabled={updateStatusMutation.isPending}
             >
               {updateStatusMutation.isPending ? "Updating..." : "Confirm"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog
+        open={deleteDialogOpen}
+        onOpenChange={(open) => {
+          if (!deleteTicketMutation.isPending) setDeleteDialogOpen(open);
+        }}
+      >
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Delete support ticket?</DialogTitle>
+            <DialogDescription>
+              {`This permanently deletes "${ticket.subject}". This action cannot be undone.`}
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button
+              variant="outline"
+              onClick={() => setDeleteDialogOpen(false)}
+              disabled={deleteTicketMutation.isPending}
+            >
+              Cancel
+            </Button>
+            <Button
+              variant="default"
+              onClick={() => deleteTicketMutation.mutate()}
+              disabled={deleteTicketMutation.isPending}
+            >
+              {deleteTicketMutation.isPending ? "Deleting..." : "Delete Permanently"}
             </Button>
           </DialogFooter>
         </DialogContent>

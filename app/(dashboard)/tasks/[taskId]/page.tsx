@@ -621,8 +621,14 @@ export default function TaskDetailsPage() {
     task?.paymentStatus === "refunded" ||
     (transaction?.status === "refunded" && String(transaction.taskId) === String(taskId));
 
-  const escrowStatus = transaction?.status;
-  const paymentStatus = transaction?.paymentStatus;
+  const escrowStatus =
+    task?.escrowStatus === "held"
+      ? task.escrowStatus
+      : transaction?.status || task?.escrowStatus;
+  const paymentStatus =
+    task?.paymentStatus === "captured"
+      ? task.paymentStatus
+      : transaction?.paymentStatus || task?.paymentStatus;
   const taskWithPayoutStatus = task ? {
     ...task,
     payoutStatus,
@@ -1206,6 +1212,16 @@ export default function TaskDetailsPage() {
                             : paymentStatus || task?.paymentStatus || "Pending"}
                         </span>
                       </div>
+                      {(transaction?.razorpayPaymentId || task?.razorpayPaymentId) && (
+                        <div className="space-y-1 rounded-lg border border-gray-200 px-3 py-2.5 text-sm">
+                          <span className="font-medium text-gray-700">
+                            Razorpay payment ID
+                          </span>
+                          <div className="break-all font-mono text-xs text-gray-600">
+                            {transaction?.razorpayPaymentId || task?.razorpayPaymentId}
+                          </div>
+                        </div>
+                      )}
                     </div>
                   </div>
                 )}

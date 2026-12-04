@@ -325,6 +325,7 @@ export interface Task {
   customerReview?: string | null;
   paymentStatus?: string | null;
   escrowStatus?: string | null;
+  razorpayPaymentId?: string | null;
   payoutStatus?: string | null;
   dispatchLogs?: DispatchAreaLog[];
   dispatchProgress?: DispatchProgress;
@@ -573,6 +574,9 @@ export interface SupportTicket {
   _id: string;
   name: string;
   email: string;
+  phone?: string;
+  mobile?: string;
+  phoneNumber?: string;
   subject: string;
   message: string;
   status: 'new' | 'read' | 'replied' | 'closed';

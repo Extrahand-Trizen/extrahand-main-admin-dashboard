@@ -26,9 +26,14 @@ export function LinkOperationsBookingPaymentDialog({
 }) {
   const queryClient = useQueryClient();
   const [paymentReference, setPaymentReference] = useState("");
+  const [couponApplied, setCouponApplied] = useState(false);
   const mutation = useMutation({
     mutationFn: () =>
-      linkOperationsBookingPayment(orderId, paymentReference.trim()),
+      linkOperationsBookingPayment(
+        orderId,
+        paymentReference.trim(),
+        couponApplied,
+      ),
     onSuccess: () => {
       toast.success("Payment linked to booking.");
       queryClient.invalidateQueries({ queryKey: ["tasks"] });
@@ -53,7 +58,7 @@ export function LinkOperationsBookingPaymentDialog({
         <DialogHeader>
           <DialogTitle>Link payment</DialogTitle>
           <DialogDescription>
-            Captured payments must match the customer. A pending payment can be reassigned only when it belongs to this same task and customer, and the original booking is unpaid.
+            The payment must match the customer and GST-inclusive total. Reassignment is blocked if the old linked task still exists. Confirm coupon use only when the original payment used one.
           </DialogDescription>
         </DialogHeader>
         <div className="space-y-2">
@@ -63,9 +68,25 @@ export function LinkOperationsBookingPaymentDialog({
             autoFocus
             placeholder="pay_... or escrow_..."
             value={paymentReference}
-            onChange={(event) => setPaymentReference(event.target.value)}
+            onChange={(event) => {
+              setPaymentReference(event.target.value);
+              if (!event.target.value.trim()) setCouponApplied(false);
+            }}
           />
         </div>
+        <label className="flex items-center gap-2 text-sm text-gray-700">
+          <input
+            type="checkbox"
+            className="accent-amber-600"
+            checked={couponApplied}
+            disabled={!paymentReference.trim()}
+            onChange={(event) => setCouponApplied(event.target.checked)}
+          />
+          Coupon applied to the original payment
+        </label>
+        <p className="text-xs text-gray-500">
+          If selected, the source escrow and original coupon redemption must verify.
+        </p>
         <DialogFooter>
           <Button
             variant="outline"

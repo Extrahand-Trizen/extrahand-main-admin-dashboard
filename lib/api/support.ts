@@ -30,6 +30,13 @@ export async function getTicket(ticketId: string): Promise<ApiResponse<SupportTi
   );
 }
 
+export async function deleteTicket(ticketId: string): Promise<ApiResponse<void>> {
+  return apiRequest<ApiResponse<void>>(
+    `/api/v1/support/tickets/${encodeURIComponent(ticketId)}`,
+    { method: 'DELETE' }
+  );
+}
+
 /**
  * Update ticket status
  */

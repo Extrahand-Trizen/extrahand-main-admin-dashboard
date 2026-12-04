@@ -176,6 +176,7 @@ export function CreateOperationsBookingDialog() {
   const [scheduledDate, setScheduledDate] = useState(localDateString);
   const [selectedSlotId, setSelectedSlotId] = useState("");
   const [razorpayPaymentId, setRazorpayPaymentId] = useState("");
+  const [couponApplied, setCouponApplied] = useState(false);
   const [checkoutAttemptId, setCheckoutAttemptId] = useState(makeAttemptId);
 
   useEffect(() => {
@@ -386,7 +387,7 @@ export function CreateOperationsBookingDialog() {
     onSuccess: (response) => {
       const taskCount = response.data?.tasks.length || 0;
       const paymentNote = razorpayPaymentId.trim()
-        ? ""
+        ? " Payment linked and verified."
         : " Payment can be linked later from the task row.";
       toast.success(
         `Booking created for ${selectedCustomer?.name || "customer"} (${taskCount} service${taskCount === 1 ? "" : "s"}).${paymentNote}`,
@@ -409,6 +410,7 @@ export function CreateOperationsBookingDialog() {
     setScheduledDate(localDateString());
     setSelectedSlotId("");
     setRazorpayPaymentId("");
+    setCouponApplied(false);
     setCheckoutAttemptId(makeAttemptId());
   }
 
@@ -461,7 +463,10 @@ export function CreateOperationsBookingDialog() {
       scheduledTimeEnd: selectedSlot.endTime,
       timeSlot: selectedSlot.timeSlot,
       ...(razorpayPaymentId.trim()
-        ? { razorpayPaymentId: razorpayPaymentId.trim() }
+        ? {
+            paymentReference: razorpayPaymentId.trim(),
+            couponApplied,
+          }
         : {}),
       checkoutAttemptId,
     });
@@ -478,7 +483,7 @@ export function CreateOperationsBookingDialog() {
           <DialogHeader>
             <DialogTitle>Create a customer booking</DialogTitle>
             <DialogDescription>
-              Book one or more services for a customer. The captured payment must match the server-calculated total and customer.
+              Book one or more services for a customer. Any linked payment is verified against the customer and the GST-inclusive booking total.
             </DialogDescription>
           </DialogHeader>
 
@@ -885,18 +890,29 @@ export function CreateOperationsBookingDialog() {
             </div>
 
             <div className="space-y-2">
-              <Label htmlFor="operations-payment-id">Captured Razorpay payment ID (optional)</Label>
+              <Label htmlFor="operations-payment-id">Razorpay payment ID or Payins escrow ID (optional)</Label>
               <Input
                 id="operations-payment-id"
-                placeholder="pay_..."
+                placeholder="pay_... or escrow_..."
                 value={razorpayPaymentId}
                 onChange={(event) => {
                   setRazorpayPaymentId(event.target.value);
+                  if (!event.target.value.trim()) setCouponApplied(false);
                   refreshAttempt();
                 }}
               />
+              <label className="flex items-center gap-2 text-sm text-gray-700">
+                <input
+                  type="checkbox"
+                  className="accent-amber-600"
+                  checked={couponApplied}
+                  disabled={!razorpayPaymentId.trim()}
+                  onChange={(event) => setCouponApplied(event.target.checked)}
+                />
+                Coupon applied to the original payment
+              </label>
               <p className="text-xs text-gray-500">
-                You can add payment later. If entered now, it must be captured, unused, match this customer, and equal the final booking total.
+                If selected, the source escrow and original coupon redemption must verify. Payment amount is checked against the GST-inclusive booking total.
               </p>
             </div>
           </div>

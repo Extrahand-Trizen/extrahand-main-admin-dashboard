@@ -979,6 +979,26 @@ export default function TasksPage() {
                                 Payment pending
                               </div>
                             )}
+                            {(task.paymentStatus || task.razorpayPaymentId) && (
+                              <div className="mt-1 text-[11px] font-normal text-gray-600">
+                                {task.paymentStatus && (
+                                  <div>
+                                    Payment: {task.paymentStatus.replace(/_/g, " ")}
+                                    {task.escrowStatus
+                                      ? ` · Hold: ${task.escrowStatus.replace(/_/g, " ")}`
+                                      : ""}
+                                  </div>
+                                )}
+                                {task.razorpayPaymentId && (
+                                  <div
+                                    className="max-w-40 break-all font-mono text-[10px]"
+                                    title={task.razorpayPaymentId}
+                                  >
+                                    {task.razorpayPaymentId}
+                                  </div>
+                                )}
+                              </div>
+                            )}
                           </div>
                         </TableCell>
                         <TableCell className="hidden lg:table-cell text-sm">
