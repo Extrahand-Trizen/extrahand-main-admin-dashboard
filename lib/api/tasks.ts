@@ -340,9 +340,10 @@ export async function notifyBookNowDispatchStage(
 export interface WorkWhatsAppDispatchStatus {
   partnerUid: string;
   stage: 'preferred' | 'area_rule' | 'all';
-  status: 'sending' | 'queued' | 'failed' | 'disabled' | 'suppressed';
+  status: 'sending' | 'queued' | 'sent' | 'delivered' | 'read' | 'failed' | 'disabled' | 'suppressed';
   attemptCount: number;
   lastError?: string;
+  statusRefreshError?: string;
   updatedAt?: string;
 }
 
