@@ -1,5 +1,26 @@
 export type AnalyticsRange = '7d' | '30d' | '90d';
 
+export interface PartnerRegistrationCounts {
+  total: number;
+  approved: number;
+  pendingReview: number;
+  rejected: number;
+  suspended: number;
+  notCompleted: number;
+}
+
+export interface PartnerRegistrationAnalytics {
+  overall: PartnerRegistrationCounts;
+  cityWise: Array<{
+    city: string;
+    counts: PartnerRegistrationCounts;
+  }>;
+  categoryWise: Array<{
+    category: string;
+    counts: PartnerRegistrationCounts;
+  }>;
+}
+
 export interface CustomerAnalytics {
   requesterId: string;
   range: string;

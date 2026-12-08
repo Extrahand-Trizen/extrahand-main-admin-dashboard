@@ -33,6 +33,9 @@ export async function listUsers(filters?: UserFilters): Promise<ApiResponse<User
   if (filters?.registrationCompletion) {
     params.append('registrationCompletion', filters.registrationCompletion);
   }
+  if (typeof filters?.submittedPartnersOnly === 'boolean') {
+    params.append('submittedPartnersOnly', String(filters.submittedPartnersOnly));
+  }
   if (typeof filters?.isCertified === 'boolean') {
     params.append('isCertified', String(filters.isCertified));
   }
