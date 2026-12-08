@@ -78,15 +78,6 @@ const statusColors: Record<string, string> = {
 };
 
 const USER_STATUS_FILTERS = ["all", "active", "suspended", "banned", "inactive"];
-const PARTNER_PROFILE_STATUS_FILTERS = [
-  "all",
-  "not_applied",
-  "draft",
-  "pending_review",
-  "approved",
-  "rejected",
-  "suspended",
-];
 
 const getNormalizedRoleLabel = (role?: string) => {
   if (!role) return null;
@@ -533,11 +524,10 @@ export default function UsersPage() {
 
         if (parsed.search !== undefined) setSearch(parsed.search);
         if (parsed.statusFilter !== undefined) {
-          const validStatuses = isPartnerRole
-            ? PARTNER_PROFILE_STATUS_FILTERS
-            : USER_STATUS_FILTERS;
           setStatusFilter(
-            validStatuses.includes(parsed.statusFilter) ? parsed.statusFilter : "all",
+            !isPartnerRole && USER_STATUS_FILTERS.includes(parsed.statusFilter)
+              ? parsed.statusFilter
+              : "all",
           );
         }
         if (savedRoleIsValid) {
@@ -744,7 +734,8 @@ export default function UsersPage() {
       : undefined;
   const activeUserFilters: UserFilters = {
     search: search || undefined,
-    status: statusFilter !== "all" ? statusFilter : undefined,
+    status:
+      !isPartnerRole && statusFilter !== "all" ? statusFilter : undefined,
     role: roleFilter,
     category: categoryFilter !== "all" ? categoryFilter : undefined,
     city:
@@ -1153,54 +1144,30 @@ export default function UsersPage() {
                 </SelectContent>
               </Select>
             </div>
-            <div className="space-y-2">
-              <Label htmlFor="status">
-                {roleFilter === "partner" ? "Partner profile status" : "Status"}
-              </Label>
-              <Select
-                value={statusFilter}
-                onValueChange={(value) => {
-                  const validStatuses =
-                    roleFilter === "partner"
-                      ? PARTNER_PROFILE_STATUS_FILTERS
-                      : USER_STATUS_FILTERS;
-                  if (!validStatuses.includes(value)) return;
-                  setStatusFilter(value);
-                  setPage(1);
-                }}
-              >
-                <SelectTrigger id="status">
-                  <SelectValue
-                    placeholder={
-                      roleFilter === "partner"
-                        ? "All partner profile statuses"
-                        : "All statuses"
-                    }
-                  />
-                </SelectTrigger>
-                <SelectContent>
-                  {roleFilter === "partner" ? (
-                    <>
-                      <SelectItem value="all">All partner profile statuses</SelectItem>
-                      <SelectItem value="not_applied">Not applied</SelectItem>
-                      <SelectItem value="draft">Draft</SelectItem>
-                      <SelectItem value="pending_review">Pending review</SelectItem>
-                      <SelectItem value="approved">Approved</SelectItem>
-                      <SelectItem value="rejected">Rejected</SelectItem>
-                      <SelectItem value="suspended">Suspended</SelectItem>
-                    </>
-                  ) : (
-                    <>
-                      <SelectItem value="all">All Statuses</SelectItem>
-                      <SelectItem value="active">Active</SelectItem>
-                      <SelectItem value="suspended">Suspended</SelectItem>
-                      <SelectItem value="banned">Banned</SelectItem>
-                      <SelectItem value="inactive">Inactive</SelectItem>
-                    </>
-                  )}
-                </SelectContent>
-              </Select>
-            </div>
+            {roleFilter !== "partner" && (
+              <div className="space-y-2">
+                <Label htmlFor="status">Status</Label>
+                <Select
+                  value={statusFilter}
+                  onValueChange={(value) => {
+                    if (!USER_STATUS_FILTERS.includes(value)) return;
+                    setStatusFilter(value);
+                    setPage(1);
+                  }}
+                >
+                  <SelectTrigger id="status">
+                    <SelectValue placeholder="All statuses" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="all">All Statuses</SelectItem>
+                    <SelectItem value="active">Active</SelectItem>
+                    <SelectItem value="suspended">Suspended</SelectItem>
+                    <SelectItem value="banned">Banned</SelectItem>
+                    <SelectItem value="inactive">Inactive</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+            )}
             <div className="space-y-2">
               <Label htmlFor="category">Category</Label>
               <Select
