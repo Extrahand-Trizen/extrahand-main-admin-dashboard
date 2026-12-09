@@ -77,6 +77,8 @@ const statusColors: Record<string, string> = {
   inactive: "secondary",
 };
 
+const USER_STATUS_FILTERS = ["all", "active", "suspended", "banned", "inactive"];
+
 const getNormalizedRoleLabel = (role?: string) => {
   if (!role) return null;
 
@@ -149,6 +151,159 @@ const getPrimarySkillCategories = (user: User) => {
         ]),
     ).values(),
   ).join(", ");
+};
+
+const PARTNER_REGISTRATION_PROGRESS_SEGMENTS = Array.from({ length: 8 }, (_, index) => index);
+const SUBMITTED_PARTNER_STATUSES = new Set([
+  "pending_review",
+  "approved",
+  "rejected",
+  "suspended",
+]);
+
+const getPartnerRegistrationProgress = (user: User) => {
+  const partnerProfile = user.partnerProfile;
+  const categories = partnerProfile?.categories ?? [];
+  const experience = partnerProfile?.experience ?? {};
+  const workAreas = user.helperWorkAreas?.length
+    ? user.helperWorkAreas
+    : partnerProfile?.workAreas ?? [];
+  const coordinates = user.location?.coordinates;
+  const hasLocation = Boolean(
+    (Array.isArray(coordinates) &&
+      coordinates.length >= 2 &&
+      (coordinates[0] !== 0 || coordinates[1] !== 0)) ||
+      user.location?.address?.trim() ||
+      user.location?.addressDetails?.city?.trim() ||
+      user.location?.addressDetails?.area?.trim(),
+  );
+  const hasPartnerSkills = Object.values(partnerProfile?.skills ?? {}).some(
+    (skills) => Array.isArray(skills) && skills.length > 0,
+  );
+  const hasLegacySkills = (user.skills?.list ?? []).length > 0;
+  const normalizedCategories = categories.map((category) =>
+    category
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "_")
+      .replace(/^_|_$/g, ""),
+  );
+  const isDeliveryLogistics = normalizedCategories.includes("delivery_logistics");
+  const isDriving = normalizedCategories.includes("driving");
+  const hasVehicleDetailsStep = isDeliveryLogistics || isDriving;
+  const isSubmitted =
+    partnerProfile?.onboardingCompleted === true ||
+    SUBMITTED_PARTNER_STATUSES.has(partnerProfile?.status?.toLowerCase() ?? "");
+  const partnerGender = partnerProfile?.gender ?? user.gender;
+  const partnerDob = partnerProfile?.dob ?? user.dob;
+  const vehicle = partnerProfile?.vehicle;
+  const isDrivingLicenseVerified =
+    partnerProfile?.isDrivingLicenseVerified === true ||
+    partnerProfile?.drivingLicenseVerificationStatus === "verified";
+  const experienceComplete =
+    categories.length === 0 ||
+    categories.every((category) => {
+      const value = experience[category];
+      return typeof value === "string" && value.trim().length > 0;
+    });
+
+  const steps = [
+    {
+      label: "Personal details",
+      complete: Boolean(user.name?.trim() && partnerGender?.trim() && partnerDob),
+    },
+    {
+      label: "Location",
+      complete: hasLocation && workAreas.length > 0,
+    },
+    { label: "Category", complete: categories.length > 0 },
+    { label: "Skills", complete: hasPartnerSkills || hasLegacySkills },
+  ];
+  if (hasVehicleDetailsStep) {
+    steps.push({
+      label: "Vehicle type, licence & details",
+      complete: Boolean(
+        vehicle?.type &&
+          vehicle.number?.trim() &&
+          isDrivingLicenseVerified &&
+          partnerProfile?.dlNumber?.trim() &&
+          partnerProfile.dlFront?.trim() &&
+          partnerProfile.dlBack?.trim(),
+      ),
+    });
+  }
+  steps.push({ label: "Experience", complete: experienceComplete });
+  if (isDeliveryLogistics) {
+    steps.push({
+      label: "Aadhaar, PAN, selfie",
+      complete: Boolean(
+        user.isAadhaarVerified === true &&
+          user.isPANVerified === true &&
+          partnerProfile?.selfie?.trim(),
+      ),
+    });
+  }
+  steps.push({ label: "Submission", complete: isSubmitted });
+  if (partnerProfile?.status?.toLowerCase() !== "draft") {
+    return {
+      stoppedAt: "Unknown",
+      currentStep: 0,
+      totalSteps: steps.length,
+      pending: ["Unknown"],
+      isTracked: false,
+    };
+  }
+
+  const savedStepLabel: Record<string, string> = {
+    PERSONAL_DETAILS: "Personal details",
+    LOCATION: "Location",
+    WORK_AREAS: "Location",
+    CATEGORIES: "Category",
+    SKILLS: "Skills",
+    EXPERIENCE: "Experience",
+    REVIEW_PROFILE: "Submission",
+  };
+  const savedStep = user.registrationStatus?.currentStep;
+  const savedLabel = savedStep ? savedStepLabel[savedStep] : undefined;
+  const savedStepIndex = savedLabel
+    ? steps.findIndex((step) => step.label === savedLabel)
+    : -1;
+  if (savedStepIndex >= 0 && savedLabel) {
+    return {
+      stoppedAt: savedLabel,
+      currentStep: savedStepIndex + 1,
+      totalSteps: steps.length,
+      pending: steps
+        .slice(savedStepIndex)
+        .filter((step) => !step.complete)
+        .map((step) => step.label),
+      isTracked: true,
+    };
+  }
+
+  const lastCompletedIndex = steps.reduce(
+    (lastIndex, step, index) => (step.complete ? index : lastIndex),
+    -1,
+  );
+  const allStepsComplete = steps.every((step) => step.complete);
+  const stoppedAtIndex = allStepsComplete
+    ? -1
+    : lastCompletedIndex >= 0
+      ? Math.min(lastCompletedIndex + 1, steps.length - 1)
+      : steps.findIndex((step) => !step.complete);
+  const pending = stoppedAtIndex >= 0
+    ? steps
+        .slice(stoppedAtIndex)
+        .filter((step) => !step.complete)
+        .map((step) => step.label)
+    : [];
+
+  return {
+    stoppedAt: stoppedAtIndex >= 0 ? steps[stoppedAtIndex].label : "Complete",
+    currentStep: stoppedAtIndex >= 0 ? stoppedAtIndex + 1 : steps.length,
+    totalSteps: steps.length,
+    pending,
+    isTracked: true,
+  };
 };
 
 const formatSkillLabel = (value: string) =>
@@ -348,20 +503,39 @@ export default function UsersPage() {
   // Load saved filters on mount
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
+    const roleParam = params.get("role");
     try {
       const saved = sessionStorage.getItem("users_filters");
       if (saved) {
         const parsed = JSON.parse(saved);
-        if (parsed.search !== undefined) setSearch(parsed.search);
-        if (parsed.statusFilter !== undefined) setStatusFilter(parsed.statusFilter);
-        if (
+        const savedRoleIsValid =
           parsed.roleFilter === "customer" ||
           parsed.roleFilter === "helper" ||
           parsed.roleFilter === "partner" ||
           parsed.roleFilter === "all" ||
           parsed.roleFilter === "both" ||
-          parsed.roleFilter === "empty"
-        ) {
+          parsed.roleFilter === "empty";
+        const urlRoleIsValid =
+          roleParam === "customer" ||
+          roleParam === "helper" ||
+          roleParam === "partner" ||
+          roleParam === "all" ||
+          roleParam === "both" ||
+          roleParam === "empty";
+        const isPartnerRole =
+          urlRoleIsValid
+            ? roleParam === "partner"
+            : savedRoleIsValid && parsed.roleFilter === "partner";
+
+        if (parsed.search !== undefined) setSearch(parsed.search);
+        if (parsed.statusFilter !== undefined) {
+          setStatusFilter(
+            !isPartnerRole && USER_STATUS_FILTERS.includes(parsed.statusFilter)
+              ? parsed.statusFilter
+              : "all",
+          );
+        }
+        if (savedRoleIsValid) {
           setRoleFilter(parsed.roleFilter);
         }
         if (
@@ -392,7 +566,6 @@ export default function UsersPage() {
       console.error("Error loading filters from sessionStorage", e);
     }
 
-    const roleParam = params.get("role");
     const aadhaarParam = params.get("aadhaar");
     if (
       roleParam === "customer" ||
@@ -496,6 +669,8 @@ export default function UsersPage() {
     }),
   );
   const isPartnerRole = roleFilter.trim().toLowerCase() === "partner";
+  const showPartnerRegistrationProgress =
+    isPartnerRole && registrationFilter === "incomplete";
   const selectedCityFilter =
     locationCatalogData &&
     cityFilter !== "all" &&
@@ -573,7 +748,8 @@ export default function UsersPage() {
       : undefined;
   const activeUserFilters: UserFilters = {
     search: search || undefined,
-    status: statusFilter !== "all" ? statusFilter : undefined,
+    status:
+      !isPartnerRole && statusFilter !== "all" ? statusFilter : undefined,
     role:
       roleFilter === "all"
         ? "customer_partner_all"
@@ -964,6 +1140,7 @@ export default function UsersPage() {
                     value !== "empty"
                   ) return;
                   setRoleFilter(value);
+                  setStatusFilter("all");
                   setZoneFilter("all");
                   setAreaFilter("all");
                   setPage(1);
@@ -1045,27 +1222,30 @@ export default function UsersPage() {
                 </SelectContent>
               </Select>
             </div>
-            <div className="space-y-2">
-              <Label htmlFor="status">Status</Label>
-              <Select
-                value={statusFilter}
-                onValueChange={(value) => {
-                  setStatusFilter(value);
-                  setPage(1);
-                }}
-              >
-                <SelectTrigger id="status">
-                  <SelectValue placeholder="All statuses" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="all">All Statuses</SelectItem>
-                  <SelectItem value="active">Active</SelectItem>
-                  <SelectItem value="suspended">Suspended</SelectItem>
-                  <SelectItem value="banned">Banned</SelectItem>
-                  <SelectItem value="inactive">Inactive</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
+            {roleFilter !== "partner" && (
+              <div className="space-y-2">
+                <Label htmlFor="status">Status</Label>
+                <Select
+                  value={statusFilter}
+                  onValueChange={(value) => {
+                    if (!USER_STATUS_FILTERS.includes(value)) return;
+                    setStatusFilter(value);
+                    setPage(1);
+                  }}
+                >
+                  <SelectTrigger id="status">
+                    <SelectValue placeholder="All statuses" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="all">All Statuses</SelectItem>
+                    <SelectItem value="active">Active</SelectItem>
+                    <SelectItem value="suspended">Suspended</SelectItem>
+                    <SelectItem value="banned">Banned</SelectItem>
+                    <SelectItem value="inactive">Inactive</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+            )}
             <div className="space-y-2">
               <Label htmlFor="category">Category</Label>
               <Select
@@ -1346,8 +1526,8 @@ export default function UsersPage() {
             <div className="text-center py-8 text-gray-500">No users found</div>
           ) : (
             <>
-              <div className="rounded-md border border-gray-200 overflow-hidden">
-                <Table>
+              <div className="rounded-md border border-gray-200 overflow-x-auto">
+                <Table className={showPartnerRegistrationProgress ? "min-w-[1450px]" : undefined}>
                   <TableHeader>
                     <TableRow>
                       <TableHead className="hidden sm:table-cell">
@@ -1365,9 +1545,18 @@ export default function UsersPage() {
                           ? "Service location"
                           : "City / District"}
                       </TableHead>
-                      <TableHead className="hidden lg:table-cell">
-                        Status
-                      </TableHead>
+                      {showPartnerRegistrationProgress && (
+                        <>
+                          <TableHead>Stopped at</TableHead>
+                          <TableHead>Progress</TableHead>
+                          <TableHead>Pending</TableHead>
+                        </>
+                      )}
+                      {registrationFilter !== "incomplete" && (
+                        <TableHead className="hidden lg:table-cell">
+                          Status
+                        </TableHead>
+                      )}
                       <TableHead className="hidden lg:table-cell">
                         Created
                       </TableHead>
@@ -1375,7 +1564,11 @@ export default function UsersPage() {
                     </TableRow>
                   </TableHeader>
                   <TableBody>
-                    {users.map((user) => (
+                    {users.map((user) => {
+                      const registrationProgress = showPartnerRegistrationProgress
+                        ? getPartnerRegistrationProgress(user)
+                        : null;
+                      return (
                       <TableRow
                         key={user.userId}
                         className="cursor-pointer hover:bg-gray-50 transition-colors"
@@ -1444,11 +1637,55 @@ export default function UsersPage() {
                             getUserCityLabel(user)
                           )}
                         </TableCell>
-                        <TableCell className="hidden lg:table-cell">
-                          <Badge variant={statusColors[user.status] as any}>
-                            {user.status}
-                          </Badge>
-                        </TableCell>
+                        {registrationProgress && (
+                          <>
+                            <TableCell className="whitespace-nowrap">
+                              <Badge variant="outline">
+                                {registrationProgress.stoppedAt}
+                              </Badge>
+                            </TableCell>
+                            <TableCell className="min-w-[150px]">
+                              {registrationProgress.isTracked ? (
+                                <>
+                                  <div
+                                    className="flex items-center gap-1"
+                                    aria-label={`Step ${registrationProgress.currentStep} of ${registrationProgress.totalSteps}`}
+                                  >
+                                    {PARTNER_REGISTRATION_PROGRESS_SEGMENTS
+                                      .slice(0, registrationProgress.totalSteps)
+                                      .map((segment) => (
+                                      <span
+                                        key={segment}
+                                        className={`h-2 flex-1 rounded-full ${
+                                          segment < registrationProgress.currentStep
+                                            ? "bg-green-600"
+                                            : "bg-gray-200"
+                                        }`}
+                                      />
+                                      ))}
+                                  </div>
+                                  <span className="mt-1 block text-xs text-gray-500">
+                                    {registrationProgress.currentStep} of {registrationProgress.totalSteps}
+                                  </span>
+                                </>
+                              ) : (
+                                <span className="text-sm text-gray-500">
+                                  Unknown
+                                </span>
+                              )}
+                            </TableCell>
+                            <TableCell className="min-w-[210px] text-sm text-gray-600">
+                              {registrationProgress.pending.join(", ") || "—"}
+                            </TableCell>
+                          </>
+                        )}
+                        {registrationFilter !== "incomplete" && (
+                          <TableCell className="hidden lg:table-cell">
+                            <Badge variant={statusColors[user.status] as any}>
+                              {user.status}
+                            </Badge>
+                          </TableCell>
+                        )}
                         <TableCell className="hidden lg:table-cell text-sm text-gray-500">
                           {formatDate(user.createdAt)}
                         </TableCell>
@@ -1514,7 +1751,8 @@ export default function UsersPage() {
                           </DropdownMenu>
                         </TableCell>
                       </TableRow>
-                    ))}
+                      );
+                    })}
                   </TableBody>
                 </Table>
               </div>

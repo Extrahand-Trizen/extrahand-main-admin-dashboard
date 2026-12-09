@@ -52,7 +52,6 @@ const PARTNER_STATUS_OPTIONS = [
   { value: "all", label: "All statuses" },
   { value: "pending_review", label: "Pending review" },
   { value: "approved", label: "Approved" },
-  { value: "draft", label: "Draft" },
   { value: "rejected", label: "Rejected" },
   { value: "suspended", label: "Suspended" },
 ];
@@ -221,6 +220,7 @@ export default function PartnerRegistrationsPage() {
       listUsers({
         search: search || undefined,
         role: "partner",
+        submittedPartnersOnly: true,
         status: statusFilter !== "all" ? statusFilter : undefined,
         category: categoryFilter !== "all" ? categoryFilter : undefined,
         city: selectedCityFilter !== "all" ? selectedCityFilter : undefined,
@@ -471,7 +471,7 @@ export default function PartnerRegistrationsPage() {
         </CardContent>
       </Card>
 
-      <div className="grid gap-4 md:grid-cols-5">
+      <div className="grid gap-4 md:grid-cols-4">
         {PARTNER_STATUS_OPTIONS.filter((option) => option.value !== "all").map((option) => (
           <Card key={option.value}>
             <CardContent className="pt-6">

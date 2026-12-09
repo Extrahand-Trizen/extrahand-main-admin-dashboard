@@ -5,12 +5,14 @@ import { useQuery } from '@tanstack/react-query';
 import { useRouter } from 'next/navigation';
 import { Users, UserCheck, Briefcase, XCircle, CheckCircle2 } from 'lucide-react';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { PartnerRegistrationAnalyticsPanel } from '@/components/analytics/partner-registration-analytics-panel';
 import { StatsCardSkeleton } from '@/components/LoadingSkeleton';
 import { usePermissions } from '@/lib/hooks/usePermissions';
 import { getLocationCatalog } from '@/lib/api/locations';
 import {
   getMissingLocationAnalytics,
   getAnalyticsOverview,
+  getPartnerRegistrationAnalytics,
   getTaskCancellationAnalytics,
   getTaskCategoryBreakdown,
   getTaskCategoryPerformance,
@@ -169,6 +171,17 @@ export default function AnalyticsPage() {
     retry: false,
   });
 
+  const {
+    data: partnerRegistrationData,
+    isLoading: isPartnerRegistrationLoading,
+    isError: isPartnerRegistrationError,
+  } = useQuery({
+    queryKey: ['analytics', 'partner-registrations', selectedCity],
+    queryFn: () => getPartnerRegistrationAnalytics(selectedCity),
+    enabled: hasPermission('analytics.view'),
+    retry: false,
+  });
+
   const { data: categoryBreakdownData } = useQuery({
     queryKey: ['analytics', 'task-category-breakdown', selectedCity],
     queryFn: () => getTaskCategoryBreakdown('30d', selectedCity),
@@ -203,6 +216,7 @@ export default function AnalyticsPage() {
   const categoryBreakdown = categoryBreakdownData?.data;
   const categoryPerformance = categoryPerformanceData?.data;
   const cancellations = cancellationData?.data;
+  const partnerRegistrationAnalytics = partnerRegistrationData?.data;
   const cards = [
     {
       title: 'Total Customers',
@@ -312,6 +326,20 @@ export default function AnalyticsPage() {
           );
         })}
       </div>
+
+      <PartnerRegistrationAnalyticsPanel
+        overall={partnerRegistrationAnalytics?.overall}
+        cityWise={(partnerRegistrationAnalytics?.cityWise || []).map((row) => ({
+          label: row.city,
+          counts: row.counts,
+        }))}
+        categoryWise={(partnerRegistrationAnalytics?.categoryWise || []).map((row) => ({
+          label: row.category,
+          counts: row.counts,
+        }))}
+        isLoading={isPartnerRegistrationLoading}
+        isError={isPartnerRegistrationError}
+      />
 
       <Card>
         <CardHeader>

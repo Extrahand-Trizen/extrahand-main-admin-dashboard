@@ -8,12 +8,22 @@ import {
   TaskCategoryBreakdown,
   TaskCategoryPerformance,
   TaskCancellationAnalytics,
+  PartnerRegistrationAnalytics,
   UserAnalytics,
 } from '@/types';
 
 export async function getMissingLocationAnalytics(): Promise<ApiResponse<MissingLocationAnalytics>> {
   return apiRequest<ApiResponse<MissingLocationAnalytics>>(
     '/api/v1/analytics/users/missing-location',
+  );
+}
+
+export async function getPartnerRegistrationAnalytics(
+  city?: string,
+): Promise<ApiResponse<PartnerRegistrationAnalytics>> {
+  const query = city && city !== 'all' ? `?city=${encodeURIComponent(city)}` : '';
+  return apiRequest<ApiResponse<PartnerRegistrationAnalytics>>(
+    `/api/v1/analytics/partner-registrations${query}`,
   );
 }
 

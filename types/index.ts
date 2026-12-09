@@ -26,6 +26,8 @@ export interface User {
   name: string;
   fullName?: string;
   phone?: string;
+  gender?: string;
+  dob?: string;
   role: 'Helper' | 'Customer' | 'Partner' | 'unknown';
   roles?: ('Helper' | 'Customer' | 'Partner')[];
   userType?: 'individual' | 'business';
@@ -38,6 +40,10 @@ export interface User {
   createdAt: string;
   updatedAt: string;
   lastActive?: string;
+  registrationStatus?: {
+    currentStep?: string;
+    completedSteps?: string[];
+  } | null;
   
   // Profile Details
   location?: {
@@ -150,15 +156,26 @@ export interface User {
   };
   partnerProfile?: {
     status?: string;
+    onboardingCompleted?: boolean;
+    gender?: string;
+    dob?: string;
     categories?: string[];
     skills?: Record<string, string[]>;
+    experience?: Record<string, unknown>;
     workAreas?: string[];
+    serviceCityId?: string;
+    vehicle?: {
+      type?: string;
+      number?: string;
+    };
     businessName?: string;
     selfie?: string;
     dlNumber?: string;
     dlFront?: string;
     dlBack?: string;
     rc?: string;
+    isDrivingLicenseVerified?: boolean;
+    drivingLicenseVerificationStatus?: string;
     workPhotos?: string[];
     experienceProofs?: Record<string, string[]>;
   };
@@ -752,6 +769,8 @@ export type {
   TaskCategoryBreakdown,
   TaskCategoryPerformance,
   TaskCancellationAnalytics,
+  PartnerRegistrationAnalytics,
+  PartnerRegistrationCounts,
   UserAnalytics,
 } from './analytics-contracts';
 
@@ -771,6 +790,7 @@ export interface UserFilters {
   includeSummary?: boolean;
   isAadhaarVerified?: boolean;
   registrationCompletion?: 'complete' | 'incomplete';
+  submittedPartnersOnly?: boolean;
   isCertified?: boolean;
   isPaymentTester?: boolean;
   createdFrom?: string;

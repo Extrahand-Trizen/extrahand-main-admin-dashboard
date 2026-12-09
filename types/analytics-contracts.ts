@@ -8,6 +8,27 @@ export interface MissingLocationAnalytics {
   generatedAt: string;
 }
 
+export interface PartnerRegistrationCounts {
+  total: number;
+  approved: number;
+  pendingReview: number;
+  rejected: number;
+  suspended: number;
+  notCompleted: number;
+}
+
+export interface PartnerRegistrationAnalytics {
+  overall: PartnerRegistrationCounts;
+  cityWise: Array<{
+    city: string;
+    counts: PartnerRegistrationCounts;
+  }>;
+  categoryWise: Array<{
+    category: string;
+    counts: PartnerRegistrationCounts;
+  }>;
+}
+
 export interface CustomerAnalytics {
   requesterId: string;
   range: string;
@@ -146,4 +167,3 @@ export interface UserAnalytics {
   };
   generatedAt: string;
 }
-
