@@ -517,12 +517,26 @@ export function Sidebar({ isMobileOpen = false, onClose }: SidebarProps) {
                               onClick={handleLinkClick}
                               className={cn(
                                 'block rounded-md px-3 py-2 text-sm font-medium transition-colors',
-                                pathname === '/services' || pathname?.startsWith('/services/')
+                                pathname === '/services'
                                   ? 'bg-yellow-50 text-yellow-700'
                                   : 'text-gray-600 hover:bg-yellow-50/50 hover:text-yellow-600',
                               )}
                             >
                               Service Management
+                            </Link>
+                          )}
+                          {(isSuperAdmin || isOperationsAdminRole) && (
+                            <Link
+                              href="/services/maintenance-packages"
+                              onClick={handleLinkClick}
+                              className={cn(
+                                'block rounded-md px-3 py-2 text-sm font-medium transition-colors',
+                                pathname === '/services/maintenance-packages'
+                                  ? 'bg-yellow-50 text-yellow-700'
+                                  : 'text-gray-600 hover:bg-yellow-50/50 hover:text-yellow-600',
+                              )}
+                            >
+                              Maintenance Packages
                             </Link>
                           )}
                           {(isSuperAdmin || isOperationsAdminRole) && (
@@ -615,7 +629,7 @@ export function Sidebar({ isMobileOpen = false, onClose }: SidebarProps) {
                                   : 'text-gray-600 hover:bg-yellow-50/50 hover:text-yellow-600',
                               )}
                             >
-                              Banner &amp; App Launcher Icon Management
+                              Banners &amp; App Icons
                             </Link>
                           )}
                           {(isSuperAdmin || isOperationsAdminRole) && (

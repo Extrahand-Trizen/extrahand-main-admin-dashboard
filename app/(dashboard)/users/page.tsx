@@ -315,8 +315,9 @@ export default function UsersPage() {
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState<string>("all");
   const [roleFilter, setRoleFilter] = useState<
-    "customer" | "helper" | "partner" | "empty"
+    "all" | "customer" | "helper" | "partner" | "both" | "empty"
   >("customer");
+  const [locationFilter, setLocationFilter] = useState<"all" | "missing" | "has">("all");
   const [aadhaarFilter, setAadhaarFilter] = useState<string>("all");
   const [registrationFilter, setRegistrationFilter] = useState<
     "all" | "complete" | "incomplete"
@@ -357,9 +358,18 @@ export default function UsersPage() {
           parsed.roleFilter === "customer" ||
           parsed.roleFilter === "helper" ||
           parsed.roleFilter === "partner" ||
+          parsed.roleFilter === "all" ||
+          parsed.roleFilter === "both" ||
           parsed.roleFilter === "empty"
         ) {
           setRoleFilter(parsed.roleFilter);
+        }
+        if (
+          parsed.locationFilter === "all" ||
+          parsed.locationFilter === "missing" ||
+          parsed.locationFilter === "has"
+        ) {
+          setLocationFilter(parsed.locationFilter);
         }
         if (parsed.aadhaarFilter !== undefined) setAadhaarFilter(parsed.aadhaarFilter);
         if (
@@ -388,11 +398,12 @@ export default function UsersPage() {
       roleParam === "customer" ||
       roleParam === "helper" ||
       roleParam === "partner" ||
+      roleParam === "both" ||
       roleParam === "empty"
     ) {
       setRoleFilter(roleParam);
     } else if (roleParam === "all") {
-      setRoleFilter("customer");
+      setRoleFilter("all");
     }
     if (aadhaarParam && ["all", "verified", "not_verified"].includes(aadhaarParam)) {
       setAadhaarFilter(aadhaarParam);
@@ -410,6 +421,7 @@ export default function UsersPage() {
         search,
         statusFilter,
         roleFilter,
+        locationFilter,
         aadhaarFilter,
         registrationFilter,
         categoryFilter,
@@ -425,7 +437,7 @@ export default function UsersPage() {
     } catch (e) {
       console.error("Error saving filters to sessionStorage", e);
     }
-  }, [search, statusFilter, roleFilter, aadhaarFilter, registrationFilter, categoryFilter, cityFilter, zoneFilter, areaFilter, nearbyTownFilter, createdFrom, createdTo, page, limit, isLoaded]);
+  }, [search, statusFilter, roleFilter, locationFilter, aadhaarFilter, registrationFilter, categoryFilter, cityFilter, zoneFilter, areaFilter, nearbyTownFilter, createdFrom, createdTo, page, limit, isLoaded]);
 
   const {
     data: locationCatalogData,
@@ -562,7 +574,16 @@ export default function UsersPage() {
   const activeUserFilters: UserFilters = {
     search: search || undefined,
     status: statusFilter !== "all" ? statusFilter : undefined,
-    role: roleFilter,
+    role:
+      roleFilter === "all"
+        ? "customer_partner_all"
+        : roleFilter === "customer"
+          ? "customer_only"
+          : roleFilter === "partner"
+            ? "partner_only"
+            : roleFilter === "both"
+              ? "customer_partner_both"
+              : roleFilter,
     category: categoryFilter !== "all" ? categoryFilter : undefined,
     city:
       selectedCityFilter !== "all" &&
@@ -583,6 +604,12 @@ export default function UsersPage() {
         ? true
         : aadhaarFilter === "not_verified"
           ? false
+          : undefined,
+    hasLocation:
+      locationFilter === "missing"
+        ? false
+        : locationFilter === "has"
+          ? true
           : undefined,
     registrationCompletion:
       registrationFilter === "all" ? undefined : registrationFilter,
@@ -625,6 +652,7 @@ export default function UsersPage() {
       search,
       statusFilter,
       roleFilter,
+      locationFilter,
       aadhaarFilter,
       registrationFilter,
       categoryFilter,
@@ -782,23 +810,23 @@ export default function UsersPage() {
 
   const registeredInRange = registeredCountData?.pagination?.total ?? 0;
   const verifiedInRange = verifiedCountData?.pagination?.total ?? 0;
-  const registeredCountLabel = `Registered ${
+  const selectedRoleLabel =
     roleFilter === "empty"
       ? "users without a role"
-      : roleFilter === "customer"
-        ? "customers"
-        : roleFilter === "helper"
-          ? "helpers"
-          : "partners"
+      : roleFilter === "all"
+        ? "users"
+        : roleFilter === "both"
+          ? "users with both roles"
+          : roleFilter === "customer"
+            ? "customers"
+            : roleFilter === "helper"
+              ? "helpers"
+              : "partners";
+  const registeredCountLabel = `Registered ${
+    selectedRoleLabel
   }`;
   const verifiedCountLabel = `Aadhaar verified ${
-    roleFilter === "empty"
-      ? "users without a role"
-      : roleFilter === "customer"
-        ? "customers"
-        : roleFilter === "helper"
-          ? "helpers"
-          : "partners"
+    selectedRoleLabel
   }`;
 
   const handleExportUsers = async () => {
@@ -877,11 +905,35 @@ export default function UsersPage() {
 
       {/* Filters */}
       <Card>
-        <CardHeader>
+        <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-4">
           <CardTitle className="text-lg">Filters</CardTitle>
+          <Button
+            type="button"
+            variant="outline"
+            className="h-9 px-4"
+            onClick={() => {
+              setSearch("");
+              setStatusFilter("all");
+              setRoleFilter("customer");
+              setLocationFilter("all");
+              setAadhaarFilter("all");
+              setRegistrationFilter("all");
+              setCategoryFilter("all");
+              setCityFilter("all");
+              setZoneFilter("all");
+              setAreaFilter("all");
+              setNearbyTownFilter("all");
+              setCreatedFrom("");
+              setCreatedTo("");
+              setPage(1);
+              sessionStorage.removeItem("users_filters");
+            }}
+          >
+            Reset
+          </Button>
         </CardHeader>
         <CardContent>
-          <div className="grid gap-4 md:grid-cols-3 xl:grid-cols-5">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
             <div className="space-y-2">
               <Label htmlFor="search">Search</Label>
               <div className="relative">
@@ -907,6 +959,8 @@ export default function UsersPage() {
                     value !== "customer" &&
                     value !== "helper" &&
                     value !== "partner" &&
+                    value !== "all" &&
+                    value !== "both" &&
                     value !== "empty"
                   ) return;
                   setRoleFilter(value);
@@ -916,11 +970,33 @@ export default function UsersPage() {
                 }}
               >
                 <SelectTrigger id="role">
-                  <SelectValue placeholder="Customer" />
+                  <SelectValue placeholder="Select role" />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="customer">Customer</SelectItem>
-                  <SelectItem value="partner">Partner</SelectItem>
+                  <SelectItem value="all">All users</SelectItem>
+                  <SelectItem value="customer">Customer only</SelectItem>
+                  <SelectItem value="partner">Partner only</SelectItem>
+                  <SelectItem value="both">Both customer and partner</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="location-filter">Location</Label>
+              <Select
+                value={locationFilter}
+                onValueChange={(value) => {
+                  if (value !== "all" && value !== "missing" && value !== "has") return;
+                  setLocationFilter(value);
+                  setPage(1);
+                }}
+              >
+                <SelectTrigger id="location-filter">
+                  <SelectValue placeholder="All locations" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">All locations</SelectItem>
+                  <SelectItem value="missing">Missing location</SelectItem>
+                  <SelectItem value="has">Has location</SelectItem>
                 </SelectContent>
               </Select>
             </div>
@@ -1212,31 +1288,6 @@ export default function UsersPage() {
                   setPage(1);
                 }}
               />
-            </div>
-            <div className="space-y-2">
-              <Label>&nbsp;</Label>
-              <Button
-                variant="outline"
-                className="w-full"
-                onClick={() => {
-                  setSearch("");
-                  setStatusFilter("all");
-                  setRoleFilter("customer");
-                  setAadhaarFilter("all");
-                  setRegistrationFilter("all");
-                  setCategoryFilter("all");
-                  setCityFilter("all");
-                  setZoneFilter("all");
-                  setAreaFilter("all");
-                  setNearbyTownFilter("all");
-                  setCreatedFrom("");
-                  setCreatedTo("");
-                  setPage(1);
-                  sessionStorage.removeItem("users_filters");
-                }}
-              >
-                Reset
-              </Button>
             </div>
           </div>
         </CardContent>

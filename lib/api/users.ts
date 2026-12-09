@@ -24,6 +24,9 @@ export async function listUsers(filters?: UserFilters): Promise<ApiResponse<User
     params.append('nearbyTownIds', filters.nearbyTownIds.join(','));
   }
   if (filters?.area && filters.area !== 'all') params.append('area', filters.area);
+  if (typeof filters?.hasLocation === 'boolean') {
+    params.append('hasLocation', String(filters.hasLocation));
+  }
   if (typeof filters?.includeSummary === 'boolean') {
     params.append('includeSummary', String(filters.includeSummary));
   }

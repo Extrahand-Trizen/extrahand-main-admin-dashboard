@@ -337,6 +337,101 @@ export async function notifyBookNowDispatchStage(
   );
 }
 
+export interface OperationsDispatchPreviewPartner {
+  uid: string;
+  profileId: string;
+  name: string;
+  distKm: number | null;
+  workArea: string;
+  workAreaDistKm: number;
+  gender?: string | null;
+  shiftTiming?: string;
+}
+
+export async function getOperationsBookingDispatchPreview(
+  taskId: string,
+): Promise<ApiResponse<{
+  preferredPartners: OperationsDispatchPreviewPartner[];
+  otherEligiblePartners: OperationsDispatchPreviewPartner[];
+}>> {
+  const response = await apiRequest<
+    ApiResponse<{
+      preferredPartners: OperationsDispatchPreviewPartner[];
+      otherEligiblePartners: OperationsDispatchPreviewPartner[];
+    }>
+  >(
+    `/api/v1/tasks/${encodeURIComponent(taskId)}/dispatch-preview`,
+    {},
+    { throwOnError: true },
+  );
+  if (
+    !response?.success ||
+    !Array.isArray(response.data?.preferredPartners) ||
+    !Array.isArray(response.data?.otherEligiblePartners)
+  ) {
+    throw new Error(response?.error || 'Failed to load eligible partners');
+  }
+  return response;
+}
+
+export interface OperationsDispatchSelection {
+  preferredPartnerUids: string[];
+  otherEligiblePartnerUids: string[];
+}
+
+export async function startOperationsBookingDispatch(
+  taskId: string,
+  selection: OperationsDispatchSelection,
+): Promise<ApiResponse<{ offered: boolean; reason?: string; notifiedCount?: number }>> {
+  const response = await apiRequest<
+    ApiResponse<{ offered: boolean; reason?: string; notifiedCount?: number }>
+  >(
+    `/api/v1/tasks/${encodeURIComponent(taskId)}/dispatch/start`,
+    { method: 'POST', body: JSON.stringify(selection) },
+    { throwOnError: true },
+  );
+  if (!response?.success || typeof response.data?.offered !== 'boolean') {
+    throw new Error(response?.error || 'Failed to start dispatch');
+  }
+  return response;
+}
+
+export async function updateOperationsBookingDispatchSelection(
+  taskId: string,
+  selection: OperationsDispatchSelection,
+): Promise<ApiResponse<{
+  stage: 'area_rule' | 'all' | 'closed';
+  notifiedCount: number;
+  notificationAttemptedCount: number;
+  dispatchStopped: boolean;
+  preferredPartnerUids: string[];
+  otherEligiblePartnerUids: string[];
+}>> {
+  const response = await apiRequest<ApiResponse<{
+    stage: 'area_rule' | 'all' | 'closed';
+    notifiedCount: number;
+    notificationAttemptedCount: number;
+    dispatchStopped: boolean;
+    preferredPartnerUids: string[];
+    otherEligiblePartnerUids: string[];
+  }>>(
+    `/api/v1/tasks/${encodeURIComponent(taskId)}/dispatch/selection`,
+    { method: 'PATCH', body: JSON.stringify(selection) },
+    { throwOnError: true },
+  );
+  if (
+    !response?.success ||
+    !response.data ||
+    typeof response.data.dispatchStopped !== 'boolean' ||
+    !Number.isFinite(response.data.notificationAttemptedCount) ||
+    !Array.isArray(response.data.preferredPartnerUids) ||
+    !Array.isArray(response.data.otherEligiblePartnerUids)
+  ) {
+    throw new Error(response?.error || 'Failed to update dispatch recipients');
+  }
+  return response;
+}
+
 export interface WorkWhatsAppDispatchStatus {
   partnerUid: string;
   stage: 'preferred' | 'area_rule' | 'all';

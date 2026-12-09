@@ -67,6 +67,22 @@ export type SkuContent = {
   sortOrder: number;
   isFeaturedOnHome: boolean;
   featuredSortOrder: number;
+  packageConfig?: {
+    visitCount: number;
+    validityDays: number;
+    minimumGapDays?: number;
+    advanceBookingWindowDays?: number;
+    reschedulingCutoffHours?: number;
+    samePartnerPreference?: boolean;
+    expiryPolicyText?: string;
+    schedulingPlans?: Array<{
+      planId: "weekdays_only" | "all_days";
+      label: string;
+      allowedWeekdays: number[];
+      price: number;
+    }>;
+    cancellationPolicyText: string;
+  };
   isActive: boolean;
 };
 export type CustomerHomePromotion = {
@@ -213,6 +229,11 @@ export const updateSkuContent = (id: string, payload: Record<string, unknown>) =
     `/api/v1/coupon-management/catalog/skus/content/${encodeURIComponent(id)}`,
     'PATCH',
     payload,
+  );
+export const deleteSkuContent = (id: string) =>
+  request(
+    `/api/v1/coupon-management/catalog/skus/content/${encodeURIComponent(id)}`,
+    'DELETE',
   );
 export const listCustomerHomePromotions = () =>
   catalogList<CustomerHomePromotion>(

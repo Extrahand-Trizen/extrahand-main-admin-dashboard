@@ -9,6 +9,7 @@ import { StatsCardSkeleton } from '@/components/LoadingSkeleton';
 import { usePermissions } from '@/lib/hooks/usePermissions';
 import { getLocationCatalog } from '@/lib/api/locations';
 import {
+  getMissingLocationAnalytics,
   getAnalyticsOverview,
   getTaskCancellationAnalytics,
   getTaskCategoryBreakdown,
@@ -126,6 +127,40 @@ export default function AnalyticsPage() {
       router.push('/tasks');
     }
   };
+
+  const handleMissingLocationClick = (
+    role: 'all' | 'customer' | 'partner' | 'both',
+  ) => {
+    sessionStorage.setItem('users_filters', JSON.stringify({
+      search: '',
+      statusFilter: 'all',
+      roleFilter: role,
+      locationFilter: 'missing',
+      aadhaarFilter: 'all',
+      registrationFilter: 'all',
+      categoryFilter: 'all',
+      cityFilter: 'all',
+      zoneFilter: 'all',
+      areaFilter: 'all',
+      nearbyTownFilter: 'all',
+      createdFrom: '',
+      createdTo: '',
+      page: 1,
+      limit: 20,
+    }));
+    router.push('/users');
+  };
+
+  const {
+    data: missingLocationData,
+    isLoading: isMissingLocationLoading,
+    error: missingLocationError,
+  } = useQuery({
+    queryKey: ['analytics', 'missing-location'],
+    queryFn: getMissingLocationAnalytics,
+    enabled: hasPermission('analytics.view'),
+    retry: false,
+  });
 
   const { data, isLoading } = useQuery({
     queryKey: ['analytics', 'overview', selectedCity],
@@ -280,6 +315,44 @@ export default function AnalyticsPage() {
 
       <Card>
         <CardHeader>
+          <CardTitle className="text-base">Users Without a Profile Location</CardTitle>
+          <CardDescription>
+            Counts cover customer-only, partner-only, and dual customer/partner accounts
+            without coordinates, address details, or saved addresses.
+            Select a count to view matching accounts in Users.
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-5">
+          {missingLocationError && (
+            <p className="text-sm text-red-600">
+              Failed to load missing-location analytics: {missingLocationError.message}
+            </p>
+          )}
+          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+            {([
+              { label: 'All users', role: 'all' as const, count: missingLocationData?.data?.total ?? 0 },
+              { label: 'Customer only', role: 'customer' as const, count: missingLocationData?.data?.customers ?? 0 },
+              { label: 'Partner only', role: 'partner' as const, count: missingLocationData?.data?.partners ?? 0 },
+              { label: 'Both customer and partner', role: 'both' as const, count: missingLocationData?.data?.bothRoles ?? 0 },
+            ]).map((item) => (
+              <button
+                key={item.role}
+                type="button"
+                onClick={() => handleMissingLocationClick(item.role)}
+                className="rounded-lg border p-4 text-left transition-colors hover:border-gray-400 hover:bg-gray-50"
+              >
+                <p className="text-sm text-gray-600">{item.label} missing location</p>
+                <p className="mt-1 text-2xl font-bold text-gray-900">
+                  {isMissingLocationLoading ? '…' : item.count.toLocaleString()}
+                </p>
+              </button>
+            ))}
+          </div>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
           <CardTitle className="text-base">City Comparison</CardTitle>
           <CardDescription>Compare key work and partner metrics across supported cities.</CardDescription>
         </CardHeader>
@@ -337,7 +410,7 @@ export default function AnalyticsPage() {
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
-          <div className="grid gap-3 md:grid-cols-3">
+          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
             <div className="rounded-lg border p-3">
               <p className="text-xs text-gray-500">Overall completion rate</p>
               <p className="text-lg font-semibold text-gray-900">

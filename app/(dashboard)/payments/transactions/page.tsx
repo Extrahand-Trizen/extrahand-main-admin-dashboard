@@ -467,6 +467,7 @@ export default function PaymentTransactionsPage() {
                     <th className="px-3 py-2 text-left">Payment Status</th>
                     <th className="px-3 py-2 text-left">Hold Status</th>
                     <th className="px-3 py-2 text-left">Transaction ID</th>
+                    <th className="px-3 py-2 text-left">Razorpay Payment ID</th>
                     <th className="px-3 py-2 text-left">Transaction Type</th>
                     <th className="px-3 py-2 text-left">Bank Details</th>
                     {(isSuperAdmin || hasPermission("payment.delete")) && (
@@ -477,7 +478,7 @@ export default function PaymentTransactionsPage() {
                 <tbody>
                   {rows.length === 0 ? (
                     <tr>
-                      <td colSpan={(isSuperAdmin || hasPermission("payment.delete")) ? 17 : 16} className="px-3 py-8 text-center text-gray-500">
+                      <td colSpan={(isSuperAdmin || hasPermission("payment.delete")) ? 18 : 17} className="px-3 py-8 text-center text-gray-500">
                         No transactions found
                       </td>
                     </tr>
@@ -557,6 +558,20 @@ export default function PaymentTransactionsPage() {
                         <td className="px-3 py-2">{row.paymentStatus || "unknown"}</td>
                         <td className="px-3 py-2">{row.status}</td>
                         <td className="px-3 py-2 font-mono text-xs">{row.escrowId}</td>
+                        <td className="px-3 py-2 font-mono text-xs">
+                          {row.razorpayPaymentId ? (
+                            <span className="block max-w-48 break-all" title={row.razorpayPaymentId}>
+                              {row.razorpayPaymentId}
+                            </span>
+                          ) : (
+                            <span
+                              className={row.razorpayPaymentIdLookupFailed ? "text-amber-700" : "text-gray-400"}
+                              title={row.razorpayPaymentIdLookupFailed ? "Could not retrieve this payment ID from Razorpay." : undefined}
+                            >
+                              {row.razorpayPaymentIdLookupFailed ? "Unavailable" : "—"}
+                            </span>
+                          )}
+                        </td>
                         <td className="px-3 py-2">
                           {hasPermission("payment.update") ? (
                             <Select

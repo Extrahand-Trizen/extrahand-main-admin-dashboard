@@ -5,8 +5,8 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import CouponsTab from "./components/coupons-tab";
 import CategoriesTab from "./components/categories-tab";
 import ServicesTab from "./components/services-tab";
-import PackagesTab from "./components/packages-tab";
 import HelpSupportTab from "./components/help-support-tab";
+import PackagesTab from "../services/components/packages-tab";
 
 const tabClass =
   "inline-flex h-10 items-center gap-2 rounded-lg px-3.5 text-sm font-medium text-gray-600 transition-colors hover:bg-white hover:text-gray-900 data-[state=active]:bg-white data-[state=active]:text-amber-800 data-[state=active]:shadow-sm [&_svg]:h-4 [&_svg]:w-4";
@@ -26,7 +26,7 @@ export default function CouponsPage() {
             </p>
             <h1 className="text-2xl font-bold tracking-tight text-gray-950 sm:text-3xl">Coupon Management</h1>
             <p className="mt-1 max-w-3xl text-sm leading-6 text-gray-600">
-              Create and manage offers, service catalogs, packages, and customer support content from one workspace.
+              Create and manage offers, service catalogs, and customer support content from one workspace.
             </p>
           </div>
         </div>
@@ -34,7 +34,7 @@ export default function CouponsPage() {
 
       <Tabs defaultValue="coupons" className="space-y-5">
         <div className="sticky top-0 z-10 -mx-4 overflow-x-auto border-y border-gray-200/80 bg-gray-50/95 px-4 py-2 backdrop-blur sm:static sm:mx-0 sm:overflow-visible sm:border-0 sm:bg-transparent sm:p-0">
-          <TabsList aria-label="Coupon management sections" className="h-auto w-max min-w-max justify-start gap-1 rounded-xl border border-gray-200 bg-white p-1 shadow-sm sm:min-w-0">
+          <TabsList aria-label="Promotions and app content sections" className="h-auto w-max min-w-max justify-start gap-1 rounded-xl border border-gray-200 bg-white p-1 shadow-sm sm:min-w-0">
             <TabsTrigger className={tabClass} value="coupons"><Ticket />Coupons</TabsTrigger>
             <TabsTrigger className={tabClass} value="categories"><Layers3 />Categories</TabsTrigger>
             <TabsTrigger className={tabClass} value="services"><Wrench />Services</TabsTrigger>

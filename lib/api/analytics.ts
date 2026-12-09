@@ -4,11 +4,18 @@ import {
   ApiResponse,
   CustomerAnalytics,
   CustomerVerificationComparison,
+  MissingLocationAnalytics,
   TaskCategoryBreakdown,
   TaskCategoryPerformance,
   TaskCancellationAnalytics,
   UserAnalytics,
 } from '@/types';
+
+export async function getMissingLocationAnalytics(): Promise<ApiResponse<MissingLocationAnalytics>> {
+  return apiRequest<ApiResponse<MissingLocationAnalytics>>(
+    '/api/v1/analytics/users/missing-location',
+  );
+}
 
 export async function getAnalyticsOverview(city?: string): Promise<ApiResponse<AnalyticsOverview>> {
   const query = city && city !== 'all' ? `?city=${encodeURIComponent(city)}` : '';

@@ -1,4 +1,22 @@
 // User Types
+export interface UserRegisteredAddress {
+  type?: 'Point';
+  coordinates?: [number, number];
+  address?: string | null;
+  city?: string | null;
+  state?: string | null;
+  country?: string | null;
+  addressDetails?: {
+    doorNo?: string | null;
+    landmark?: string | null;
+    area?: string | null;
+    city?: string | null;
+    state?: string | null;
+    pinCode?: string | null;
+    country?: string | null;
+  };
+}
+
 export interface User {
   _id?: string;
   profileId?: string;
@@ -52,6 +70,8 @@ export interface User {
     };
     isPublic?: boolean;
   };
+  customerRegisteredAddress?: UserRegisteredAddress | null;
+  partnerRegisteredAddress?: UserRegisteredAddress | null;
   savedAddresses?: Array<{
     _id?: string;
     label: 'Home' | 'Work' | 'Other';
@@ -273,6 +293,10 @@ export interface Task {
   postedBy?: 'customer' | 'team';
   isTeamPosted?: boolean;
   operationsCreated?: boolean;
+  operationsDispatchStartedAt?: string | null;
+  operationsDispatchStoppedAt?: string | null;
+  operationsDispatchPreferredUids?: string[];
+  operationsDispatchOtherUids?: string[];
   operationsPaymentStatus?: 'pending' | 'paid';
   bookingOrderId?: string;
   scheduledDate?: string;
@@ -423,6 +447,7 @@ export interface PaymentTransaction {
   escrowId: string;
   razorpayOrderId: string;
   razorpayPaymentId: string | null;
+  razorpayPaymentIdLookupFailed?: boolean;
   taskId: string;
   posterUid: string;
   performerUid: string;
@@ -721,6 +746,7 @@ export interface AnalyticsOverview {
 }
 export type {
   AnalyticsRange,
+  MissingLocationAnalytics,
   CustomerAnalytics,
   CustomerVerificationComparison,
   TaskCategoryBreakdown,
@@ -741,6 +767,7 @@ export interface UserFilters {
   serviceAreaIds?: string[];
   nearbyTownIds?: string[];
   area?: string;
+  hasLocation?: boolean;
   includeSummary?: boolean;
   isAadhaarVerified?: boolean;
   registrationCompletion?: 'complete' | 'incomplete';

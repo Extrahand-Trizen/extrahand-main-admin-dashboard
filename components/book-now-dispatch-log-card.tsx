@@ -7,8 +7,13 @@ import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import Link from "next/link";
 import {
+  getOperationsBookingDispatchPreview,
   getWorkWhatsAppDispatchStatuses,
+  OperationsDispatchPreviewPartner,
+  OperationsDispatchSelection,
   notifyBookNowDispatchStage,
+  startOperationsBookingDispatch,
+  updateOperationsBookingDispatchSelection,
   resendWorkWhatsApp,
   sendWorkWhatsAppToEligible,
   WorkWhatsAppDispatchStatus,
@@ -30,6 +35,7 @@ const LEGACY_SHIFT_LABELS: Record<string, string> = {
   "1-9pm": "11:30am-7:30pm",
 };
 const LEGACY_SHIFT_LABEL_PATTERN = /8am-4pm|9am-1pm|3:30-7:30pm|1-9pm/gi;
+const PREVIEW_PAGE_SIZE = 5;
 const STAGES = [
   {
     key: "area_rule",
@@ -189,6 +195,7 @@ function AreaCandidates({
   resendPending,
   canResendWhatsApp,
   scheduledNotificationAt,
+  allowNotifications,
 }: {
   area: DispatchAreaLog;
   candidates: DispatchCandidateLog[];
@@ -199,6 +206,7 @@ function AreaCandidates({
   resendPending: boolean;
   canResendWhatsApp: boolean;
   scheduledNotificationAt?: string;
+  allowNotifications: boolean;
 }) {
   const { hasPermission } = usePermissions();
   const counts = {
@@ -313,7 +321,7 @@ function AreaCandidates({
                     whatsappStatus?.statusRefreshError,
                   )}
                 </span>
-                {candidate.partnerUid ? (
+                {allowNotifications && candidate.partnerUid ? (
                   <Button
                     type="button"
                     variant="outline"
@@ -353,16 +361,67 @@ function AreaCandidates({
 export function BookNowDispatchLogCard({ task }: BookNowDispatchLogCardProps) {
   const [isOpen, setIsOpen] = useState(true);
   const [now, setNow] = useState(() => Date.now());
+  const [previewPageState, setPreviewPageState] = useState(() => ({
+    taskId: task.taskId,
+    preferred: 1,
+    other: 1,
+  }));
+  const [recipientSelectionState, setRecipientSelectionState] = useState(() => ({
+    taskId: task.taskId,
+    preferredPartnerUids: task.operationsDispatchPreferredUids || [],
+    otherEligiblePartnerUids: task.operationsDispatchOtherUids || [],
+  }));
   useEffect(() => {
     const timer = window.setInterval(() => setNow(Date.now()), 15_000);
     return () => window.clearInterval(timer);
   }, []);
   const queryClient = useQueryClient();
+  const isOperationsTask = task.operationsCreated === true;
+  const dispatchPreviewQuery = useQuery({
+    queryKey: ["operations-booking-dispatch-preview", task.taskId],
+    queryFn: () => getOperationsBookingDispatchPreview(task.taskId),
+    enabled: isOperationsTask && Boolean(task.taskId),
+    staleTime: 30_000,
+  });
+  const dispatchPreview = dispatchPreviewQuery.data?.data;
+  const recipientSelection: OperationsDispatchSelection & { taskId: string } =
+    recipientSelectionState.taskId === task.taskId
+      ? recipientSelectionState
+      : {
+          taskId: task.taskId,
+          preferredPartnerUids: task.operationsDispatchPreferredUids || [],
+          otherEligiblePartnerUids: task.operationsDispatchOtherUids || [],
+        };
+  const setRecipientGroup = (
+    group: "preferredPartnerUids" | "otherEligiblePartnerUids",
+    partnerUids: string[],
+  ) => {
+    setRecipientSelectionState((current) => {
+      const currentTaskState =
+        current.taskId === task.taskId
+          ? current
+          : recipientSelection;
+      return { ...currentTaskState, [group]: partnerUids };
+    });
+  };
+  const previewPages =
+    previewPageState.taskId === task.taskId
+      ? previewPageState
+      : { taskId: task.taskId, preferred: 1, other: 1 };
+  const setPreviewPage = (key: "preferred" | "other", page: number) => {
+    setPreviewPageState((current) => {
+      const currentTaskState =
+        current.taskId === task.taskId
+          ? current
+          : { taskId: task.taskId, preferred: 1, other: 1 };
+      return { ...currentTaskState, [key]: page };
+    });
+  };
   const dispatchLogs = task.dispatchLogs || [];
   const { data: whatsappStatusResponse } = useQuery({
     queryKey: ["task-whatsapp-dispatch-status", task.taskId],
     queryFn: () => getWorkWhatsAppDispatchStatuses(task.taskId),
-    enabled: Boolean(task.taskId),
+    enabled: !isOperationsTask && Boolean(task.taskId),
     refetchInterval: (query) =>
       query.state.data?.data?.some((status) =>
         ["sending", "queued", "sent"].includes(status.status),
@@ -391,10 +450,75 @@ export function BookNowDispatchLogCard({ task }: BookNowDispatchLogCardProps) {
       task.assignedHelperName,
   );
   const canNotifyImmediately =
+    !isOperationsTask &&
     isHourlyPartnerOfferTask(task) &&
     task.status === "open" &&
     !isAssigned &&
     progress?.currentStage !== "assigned";
+  const operationsDispatchAlreadyStarted = Boolean(task.operationsDispatchStartedAt);
+  const operationsDispatchNeedsRestart = Boolean(task.operationsDispatchStoppedAt);
+  const operationsDispatchClosed =
+    task.assignmentOffer?.stage === "closed" && !operationsDispatchNeedsRestart;
+  const canEditActiveRecipients =
+    operationsDispatchAlreadyStarted &&
+    ((
+      task.assignmentOffer?.stage === "area_rule" &&
+      Boolean(task.assignmentOffer.expiresAt) &&
+      Date.parse(task.assignmentOffer.expiresAt || "") > now
+    ) || (
+      task.assignmentOffer?.stage === "all" &&
+      !task.assignmentOffer.expiresAt
+    ));
+  const isActiveOtherDispatchStage =
+    operationsDispatchAlreadyStarted && task.assignmentOffer?.stage === "all";
+  const canEditBeforeDispatch =
+    !operationsDispatchAlreadyStarted &&
+    (operationsDispatchNeedsRestart ||
+      !task.assignmentOffer ||
+      (task.assignmentOffer.stage === "area_rule" &&
+        Boolean(task.assignmentOffer.expiresAt) &&
+        Date.parse(task.assignmentOffer.expiresAt || "") > now));
+  const canEditOperationsSelection =
+    isOperationsTask &&
+    task.status === "open" &&
+    !isAssigned &&
+    !operationsDispatchClosed &&
+    (canEditBeforeDispatch || canEditActiveRecipients);
+  const hasSelectedRecipients =
+    recipientSelection.preferredPartnerUids.length +
+      recipientSelection.otherEligiblePartnerUids.length >
+    0;
+  const canSaveRecipientSelection =
+    isActiveOtherDispatchStage
+      ? recipientSelection.otherEligiblePartnerUids.length > 0
+      : hasSelectedRecipients;
+  const hasSelectionChanged = (
+    selected: string[],
+    saved: string[] | undefined,
+  ) =>
+    selected.length !== (saved || []).length ||
+    selected.some((uid) => !(saved || []).includes(uid));
+  const recipientSelectionDirty =
+    hasSelectionChanged(
+      recipientSelection.preferredPartnerUids,
+      task.operationsDispatchPreferredUids,
+    ) ||
+    hasSelectionChanged(
+      recipientSelection.otherEligiblePartnerUids,
+      task.operationsDispatchOtherUids,
+    );
+  const canStartOperationsDispatch =
+    isOperationsTask &&
+    task.status === "open" &&
+    !isAssigned &&
+    !operationsDispatchAlreadyStarted &&
+    !operationsDispatchClosed &&
+    hasSelectedRecipients &&
+    (operationsDispatchNeedsRestart ||
+      !task.assignmentOffer ||
+      (task.assignmentOffer.stage === "area_rule" &&
+        Boolean(task.assignmentOffer.expiresAt) &&
+        Date.parse(task.assignmentOffer.expiresAt || "") > now));
   const preferredProgress = progress?.stages.find((stage) => stage.stage === "area_rule");
   const preferredCandidates = dispatchLogs.flatMap((area) =>
     (area.candidates || []).filter((candidate) => candidate.dispatchStage === "area_rule"),
@@ -439,6 +563,82 @@ export function BookNowDispatchLogCard({ task }: BookNowDispatchLogCardProps) {
     },
     onError: (error: Error) => {
       toast.error(error.message || "Failed to notify eligible partners.");
+    },
+  });
+  const startOperationsDispatchMutation = useMutation({
+    mutationFn: () =>
+      startOperationsBookingDispatch(task.taskId, {
+        preferredPartnerUids: recipientSelection.preferredPartnerUids,
+        otherEligiblePartnerUids: recipientSelection.otherEligiblePartnerUids,
+      }),
+    onSuccess: async (response) => {
+      setRecipientSelectionState({
+        taskId: task.taskId,
+        preferredPartnerUids: recipientSelection.preferredPartnerUids,
+        otherEligiblePartnerUids: recipientSelection.otherEligiblePartnerUids,
+      });
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["task", task.taskId] }),
+        queryClient.invalidateQueries({ queryKey: ["tasks"] }),
+        queryClient.invalidateQueries({
+          queryKey: ["operations-booking-dispatch-preview", task.taskId],
+        }),
+      ]);
+      if (response.data?.offered) {
+        toast.success(
+          response.data.reason ||
+            "Dispatch started. Preferred partners receive offers first; other eligible partners follow after 45 minutes if nobody accepts.",
+        );
+      } else {
+        toast.warning(response.data?.reason || "No eligible partners could be offered this work.");
+      }
+    },
+    onError: (error: Error) => {
+      toast.error(error.message || "Failed to start dispatch.");
+    },
+  });
+  const updateOperationsDispatchSelectionMutation = useMutation({
+    mutationFn: () =>
+      updateOperationsBookingDispatchSelection(task.taskId, {
+        preferredPartnerUids: recipientSelection.preferredPartnerUids,
+        otherEligiblePartnerUids: recipientSelection.otherEligiblePartnerUids,
+      }),
+    onSuccess: async (response) => {
+      const savedSelection = response.data;
+      if (!savedSelection) {
+        toast.error("Dispatch recipient update returned no saved selection.");
+        return;
+      }
+      setRecipientSelectionState({
+        taskId: task.taskId,
+        preferredPartnerUids: savedSelection.preferredPartnerUids,
+        otherEligiblePartnerUids: savedSelection.otherEligiblePartnerUids,
+      });
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["task", task.taskId] }),
+        queryClient.invalidateQueries({ queryKey: ["tasks"] }),
+        queryClient.invalidateQueries({
+          queryKey: ["operations-booking-dispatch-preview", task.taskId],
+        }),
+      ]);
+      if (savedSelection.dispatchStopped) {
+        toast.warning("Push delivery failed. Dispatch was stopped; review recipients and press Retry dispatch.");
+      } else if (savedSelection.notifiedCount > 0) {
+        toast.success(
+          `Recipient changes saved; ${savedSelection.notifiedCount} newly selected partner${savedSelection.notifiedCount === 1 ? "" : "s"} notified.`,
+        );
+      } else if (savedSelection.notificationAttemptedCount > 0) {
+        toast.warning("Recipients were saved, but no new push send was confirmed. Pending offers will be retried.");
+      } else if (savedSelection.stage === "all" && !operationsDispatchAlreadyStarted) {
+        toast.success("No preferred partners remain selected; selected other partners were notified immediately.");
+      } else if (savedSelection.stage === "all") {
+        toast.success("Other-partner recipients updated.");
+      } else {
+        toast.success("Dispatch recipients updated.");
+      }
+    },
+    onError: (error: Error) => {
+      toast.error(error.message || "Failed to update dispatch recipients.");
     },
   });
   const whatsappMutation = useMutation({
@@ -506,6 +706,289 @@ export function BookNowDispatchLogCard({ task }: BookNowDispatchLogCardProps) {
 
       {isOpen && (
         <CardContent className="p-4 pt-3 space-y-5">
+          {isOperationsTask && (
+            <section className="space-y-4 rounded-lg border border-blue-200 bg-blue-50/50 p-4">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <h3 className="text-sm font-semibold text-gray-900">
+                    Eligible partners
+                  </h3>
+                  <p className="mt-1 max-w-2xl text-xs text-gray-600">
+                    Select recipients for this task only. Offers go only to selected
+                    partners: preferred first, then selected other partners after
+                    45 minutes if nobody accepts. If no preferred partners are
+                    selected, selected other partners are notified immediately.
+                  </p>
+                </div>
+                <div className="flex items-center gap-2">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => dispatchPreviewQuery.refetch()}
+                    disabled={dispatchPreviewQuery.isFetching}
+                  >
+                    {dispatchPreviewQuery.isFetching ? "Checking…" : "Refresh"}
+                  </Button>
+                  {operationsDispatchAlreadyStarted || operationsDispatchClosed ? (
+                    <span
+                      className={`inline-flex items-center gap-1.5 rounded-md px-3 py-2 text-sm font-medium ${
+                        operationsDispatchClosed
+                          ? "bg-gray-100 text-gray-600"
+                          : "bg-emerald-100 text-emerald-800"
+                      }`}
+                      role="status"
+                    >
+                      <Send className="h-3.5 w-3.5" />
+                      {operationsDispatchClosed ? "Dispatch closed" : "Dispatch active"}
+                    </span>
+                  ) : (
+                    <Button
+                      type="button"
+                      size="sm"
+                      disabled={!canStartOperationsDispatch || startOperationsDispatchMutation.isPending}
+                      title={
+                        operationsDispatchNeedsRestart
+                          ? "Retry dispatch with the selected partners"
+                          : canStartOperationsDispatch
+                          ? "Send push offers to eligible partners"
+                          : "Select at least one eligible partner; dispatch also requires open, unassigned work before its scheduled start"
+                      }
+                      onClick={() => startOperationsDispatchMutation.mutate()}
+                    >
+                      <Send className="mr-1.5 h-3.5 w-3.5" />
+                      {startOperationsDispatchMutation.isPending
+                        ? "Starting…"
+                        : operationsDispatchNeedsRestart
+                          ? "Retry dispatch"
+                          : task.assignmentOffer?.stage && task.assignmentOffer.stage !== "closed"
+                          ? "Resume dispatch"
+                          : "Start dispatch"}
+                    </Button>
+                  )}
+                  {operationsDispatchAlreadyStarted && canEditActiveRecipients ? (
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      title={
+                        updateOperationsDispatchSelectionMutation.isPending
+                          ? "Saving recipient changes"
+                          : !recipientSelectionDirty
+                            ? "Change a partner selection below to enable saving"
+                            : !canSaveRecipientSelection
+                              ? "Keep at least one other eligible partner selected"
+                              : "Save the recipient changes"
+                      }
+                      disabled={
+                          !recipientSelectionDirty ||
+                          !canSaveRecipientSelection ||
+                          updateOperationsDispatchSelectionMutation.isPending
+                      }
+                      onClick={() => updateOperationsDispatchSelectionMutation.mutate()}
+                    >
+                      {updateOperationsDispatchSelectionMutation.isPending
+                          ? "Saving…"
+                          : !isActiveOtherDispatchStage &&
+                            recipientSelection.preferredPartnerUids.length === 0
+                            ? "Save & notify others now"
+                            : "Save recipients"}
+                    </Button>
+                  ) : null}
+                </div>
+              </div>
+              {canEditOperationsSelection ? (
+                <p className="rounded-md bg-white/70 px-3 py-2 text-xs text-gray-600">
+                  {operationsDispatchNeedsRestart
+                    ? "The previous notification attempt failed and dispatch was stopped. Review the selected recipients and use Retry dispatch. Partners with a confirmed previous push will not be notified again."
+                    : isActiveOtherDispatchStage
+                    ? "The other-partner stage is active. You can change its recipients; newly selected partners are notified when you save, and removed partners can no longer accept. Preferred recipients are locked. A push already sent cannot be recalled."
+                    : operationsDispatchAlreadyStarted
+                      ? "Unselected partners won’t receive offers. While preferred offers are active, you can change either list; newly selected preferred partners are notified when you save. A push already sent cannot be recalled, but a removed partner can no longer accept this offer."
+                      : "Select recipients before starting. Only selected partners receive offers; with no preferred partners selected, selected other partners are notified immediately."}
+                </p>
+              ) : null}
+              {operationsDispatchAlreadyStarted && isActiveOtherDispatchStage && !canEditOperationsSelection ? (
+                <p className="rounded-md bg-white/70 px-3 py-2 text-xs text-gray-600">
+                  Dispatch recipient changes require open, unassigned work before its scheduled start.
+                </p>
+              ) : null}
+              {!canStartOperationsDispatch && !operationsDispatchAlreadyStarted ? (
+                <p className="rounded-md bg-white/70 px-3 py-2 text-xs text-gray-600">
+                  {operationsDispatchClosed
+                    ? "This dispatch has already closed."
+                    : !hasSelectedRecipients
+                      ? "Select at least one partner before starting dispatch."
+                      : "Dispatch requires open, unassigned work before its scheduled start."}
+                </p>
+              ) : null}
+              {operationsDispatchAlreadyStarted && !canEditActiveRecipients ? (
+                <p className="rounded-md bg-white/70 px-3 py-2 text-xs text-gray-600">
+                  Recipient selection is locked because the other-partner stage has started or this dispatch has closed.
+                </p>
+              ) : null}
+              {operationsDispatchClosed && operationsDispatchAlreadyStarted ? (
+                <p className="rounded-md bg-white/70 px-3 py-2 text-xs text-gray-600">
+                  This dispatch has already closed.
+                </p>
+              ) : null}
+              {dispatchPreviewQuery.isError ? (
+                <p className="text-xs text-red-700">
+                  {dispatchPreviewQuery.error instanceof Error
+                    ? dispatchPreviewQuery.error.message
+                    : "Could not load eligible partners."}
+                </p>
+              ) : dispatchPreviewQuery.isLoading ? (
+                <p className="text-xs text-gray-600">Checking eligible partners…</p>
+              ) : (
+                <div className="grid gap-4 md:grid-cols-2">
+                  {([
+                    {
+                      key: "preferred",
+                      title: "Preferred partners",
+                      partners: dispatchPreview?.preferredPartners || [],
+                    },
+                    {
+                      key: "other",
+                      title: "Other eligible partners",
+                      partners: dispatchPreview?.otherEligiblePartners || [],
+                    },
+                  ] as const).map(({ key, title, partners }) => {
+                    const pageCount = Math.max(1, Math.ceil(partners.length / PREVIEW_PAGE_SIZE));
+                    const page = Math.min(previewPages[key], pageCount);
+                    const firstIndex = (page - 1) * PREVIEW_PAGE_SIZE;
+                    const visiblePartners = partners.slice(firstIndex, firstIndex + PREVIEW_PAGE_SIZE);
+
+                    return (
+                      <div key={key} className="space-y-2">
+                        {(() => {
+                          const selectionKey =
+                            key === "preferred"
+                              ? "preferredPartnerUids"
+                              : "otherEligiblePartnerUids";
+                          const selectedUids = recipientSelection[selectionKey];
+                          const canEditThisGroup =
+                            canEditOperationsSelection &&
+                            !(key === "preferred" && isActiveOtherDispatchStage);
+                          return (
+                            <>
+                              <div className="flex flex-wrap items-center justify-between gap-2">
+                                <h4 className="text-xs font-semibold text-gray-800">
+                                  {title} ({partners.length} · {selectedUids.length} selected)
+                                </h4>
+                                {partners.length > 0 && canEditThisGroup ? (
+                                  <div className="flex gap-2">
+                                    <button
+                                      type="button"
+                                      className="text-[11px] font-medium text-blue-700 hover:underline"
+                                      onClick={() =>
+                                        setRecipientGroup(
+                                          selectionKey,
+                                          partners.map((partner) => partner.uid),
+                                        )
+                                      }
+                                    >
+                                      Select all
+                                    </button>
+                                    <button
+                                      type="button"
+                                      className="text-[11px] font-medium text-gray-600 hover:underline"
+                                      onClick={() => setRecipientGroup(selectionKey, [])}
+                                    >
+                                      Clear
+                                    </button>
+                                  </div>
+                                ) : key === "preferred" && isActiveOtherDispatchStage ? (
+                                  <span className="text-[11px] text-gray-500">
+                                    Locked after preferred stage
+                                  </span>
+                                ) : null}
+                              </div>
+                              {partners.length > 0 ? (
+                                <ul className="space-y-1.5">
+                                  {visiblePartners.map((partner: OperationsDispatchPreviewPartner) => (
+                                    <li
+                                      key={partner.uid}
+                                      className="rounded-md border border-gray-200 bg-white px-2.5 py-2 text-xs"
+                                    >
+                                      <label className="flex cursor-pointer items-start gap-2">
+                                        <input
+                                          type="checkbox"
+                                          className="mt-0.5 h-3.5 w-3.5 shrink-0 accent-blue-600"
+                                          checked={selectedUids.includes(partner.uid)}
+                                          disabled={!canEditThisGroup}
+                                          aria-label={`Select ${partner.name} for dispatch`}
+                                          onChange={(event) => {
+                                            const nextSelection = event.target.checked
+                                              ? [...selectedUids, partner.uid]
+                                              : selectedUids.filter((uid) => uid !== partner.uid);
+                                            setRecipientGroup(selectionKey, nextSelection);
+                                          }}
+                                        />
+                                        <span>
+                                          <span className="font-medium text-gray-900">
+                                            {partner.name}
+                                          </span>
+                                          <span className="text-gray-600">
+                                            {" · "}{partner.workArea}
+                                            {partner.distKm != null
+                                              ? ` · ${partner.distKm.toFixed(1)} km`
+                                              : ""}
+                                            {partner.shiftTiming ? ` · ${partner.shiftTiming}` : ""}
+                                          </span>
+                                        </span>
+                                      </label>
+                                    </li>
+                                  ))}
+                                </ul>
+                              ) : (
+                                <p className="text-xs text-gray-500">
+                                  No currently eligible partners in this group.
+                                </p>
+                              )}
+                            </>
+                          );
+                        })()}
+                        {partners.length > PREVIEW_PAGE_SIZE ? (
+                          <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                            <span className="text-[11px] text-gray-500">
+                              Showing {firstIndex + 1}-{Math.min(firstIndex + PREVIEW_PAGE_SIZE, partners.length)} of {partners.length}
+                            </span>
+                            <div className="flex items-center gap-1.5">
+                              <Button
+                                type="button"
+                                variant="outline"
+                                size="sm"
+                                className="h-7 px-2 text-[11px]"
+                                disabled={page <= 1}
+                                onClick={() => setPreviewPage(key, page - 1)}
+                              >
+                                Previous
+                              </Button>
+                              <span className="text-[11px] text-gray-600">
+                                {page}/{pageCount}
+                              </span>
+                              <Button
+                                type="button"
+                                variant="outline"
+                                size="sm"
+                                className="h-7 px-2 text-[11px]"
+                                disabled={page >= pageCount}
+                                onClick={() => setPreviewPage(key, page + 1)}
+                              >
+                                Next
+                              </Button>
+                            </div>
+                          </div>
+                        ) : null}
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </section>
+          )}
+
           {isTeamPosted ? (
             <div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-medium text-amber-900">
               Team-posted work: only eligible partners whose phone is listed in Task-Posted Email exclusions can receive notifications.
@@ -534,7 +1017,9 @@ export function BookNowDispatchLogCard({ task }: BookNowDispatchLogCardProps) {
           {progress ? (
             <section className="rounded-lg border border-gray-200 p-3 space-y-3">
               <p className="text-xs text-gray-600">
-                {isTeamPosted
+                {isOperationsTask
+                  ? "Dispatch starts only after an administrator selects Start dispatch above."
+                  : isTeamPosted
                   ? "For team-posted work, offers are sent only to eligible team partners identified by the Task-Posted Email exclusion list."
                   : "Preferred partners are notified first. Other eligible partners are notified after 45 minutes if no one accepts. Each sent offer remains available until someone accepts, the work is cancelled, or its scheduled start time arrives. “Push sent” is recorded only when the notification service confirms a device send."}
               </p>
@@ -614,6 +1099,8 @@ export function BookNowDispatchLogCard({ task }: BookNowDispatchLogCardProps) {
                 <div className="flex flex-wrap items-baseline justify-between gap-2">
                   <h3 className="text-sm font-semibold text-gray-900">{stage.label}</h3>
                   <div className="flex flex-wrap items-center gap-2">
+                    {!isOperationsTask && (
+                    <>
                     <Button
                         type="button"
                         variant="outline"
@@ -656,6 +1143,8 @@ export function BookNowDispatchLogCard({ task }: BookNowDispatchLogCardProps) {
                       <MessageCircle className="h-3 w-3" />
                       Send WhatsApp to all
                     </Button>
+                    </>
+                    )}
                     <span className="text-xs text-gray-500">
                       {stageStatusLabel(stageProgress?.status)}
                       {stageProgress?.startedAt ? ` · Started ${formatDateTime(stageProgress.startedAt)}` : ""}
@@ -665,7 +1154,9 @@ export function BookNowDispatchLogCard({ task }: BookNowDispatchLogCardProps) {
                 <p className="text-xs text-gray-500">
                   {isTeamPosted
                     ? "Only candidates whose phone is in Task-Posted Email exclusions are notified; other candidates are shown for Operations."
-                    : stage.description}
+                    : isOperationsTask
+                      ? "Dispatch history is separate from the live eligibility preview above."
+                      : stage.description}
                 </p>
                 {areaRows.length ? (
                   areaRows.map(({ area, candidates }) => (
@@ -681,6 +1172,7 @@ export function BookNowDispatchLogCard({ task }: BookNowDispatchLogCardProps) {
                       resendMutation.mutate({ candidate, stage: candidateStage })}
                     resendPending={resendMutation.isPending}
                     canResendWhatsApp={canNotifyImmediately && canStartOtherStage}
+                    allowNotifications={!isOperationsTask}
                     scheduledNotificationAt={
                       stage.key === "all" ? scheduledOtherStageNotificationAt : undefined
                     }
@@ -689,10 +1181,14 @@ export function BookNowDispatchLogCard({ task }: BookNowDispatchLogCardProps) {
                 ) : (
                   <p className="text-xs text-gray-500">
                     {!progress
-                      ? "Dispatch has not started for this stage."
+                      ? isOperationsTask
+                        ? "Dispatch has not started. Use Start dispatch above when ready."
+                        : "Dispatch has not started for this stage."
                       : stageProgress?.eligibleCount
                       ? "Partner-level dispatch records are not available for this stage."
-                      : "No eligible partner records for this stage."}
+                      : isOperationsTask
+                        ? "No dispatch records have been recorded for this stage."
+                        : "No eligible partner records for this stage."}
                   </p>
                 )}
               </section>
@@ -700,7 +1196,11 @@ export function BookNowDispatchLogCard({ task }: BookNowDispatchLogCardProps) {
           })}
 
           {!dispatchLogs.length && !progress ? (
-            <p className="text-xs text-gray-500">No backend dispatch data has been recorded.</p>
+            <p className="text-xs text-gray-500">
+              {isOperationsTask
+                ? "No dispatch history has been recorded yet; see the live eligibility preview above."
+                : "No backend dispatch data has been recorded."}
+            </p>
           ) : null}
         </CardContent>
       )}

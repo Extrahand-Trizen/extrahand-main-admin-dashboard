@@ -598,7 +598,8 @@ export default function ServicesPage() {
       return;
     }
     const numericBasePrice = Number(editBasePrice);
-    const offerPrice = editOfferPrice.trim() ? Number(editOfferPrice) : null;
+    const enteredOfferPrice = editOfferPrice.trim() ? Number(editOfferPrice) : null;
+    const offerPrice = enteredOfferPrice === 0 ? null : enteredOfferPrice;
     const numericDuration = Number(editDurationMinutes);
     if (
       !Number.isFinite(numericBasePrice) ||
@@ -608,7 +609,7 @@ export default function ServicesPage() {
       return;
     }
     if (!isValidOfferPrice(offerPrice, numericBasePrice) && editIsActive) {
-      toast.error('Offer price must be greater than zero and lower than the base price');
+      toast.error('Offer price cannot be negative and must be lower than the base price');
       return;
     }
     const offerCleared = !isValidOfferPrice(offerPrice, numericBasePrice);
@@ -1349,7 +1350,7 @@ export default function ServicesPage() {
                 Offer price (₹)
                 <Input
                   type="number"
-                  min="0.01"
+                  min="0"
                   step="0.01"
                   value={editOfferPrice}
                   onChange={(event) => setEditOfferPrice(event.target.value)}

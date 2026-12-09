@@ -1,5 +1,13 @@
 export type AnalyticsRange = '7d' | '30d' | '90d';
 
+export interface MissingLocationAnalytics {
+  total: number;
+  customers: number;
+  partners: number;
+  bothRoles: number;
+  generatedAt: string;
+}
+
 export interface CustomerAnalytics {
   requesterId: string;
   range: string;

@@ -177,17 +177,44 @@ export async function linkOperationsBookingPayment(
   orderId: string,
   paymentReference: string,
   couponApplied: boolean,
+  reassignExistingTask = false,
 ): Promise<ApiResponse<{ order: { orderId: string }; tasks: Task[] }>> {
   const response = await apiRequest<ApiResponse<{ order: { orderId: string }; tasks: Task[] }>>(
     `/api/v1/tasks/operations/${encodeURIComponent(orderId)}/payment`,
     {
       method: 'POST',
-      body: JSON.stringify({ paymentReference, couponApplied }),
+      body: JSON.stringify({ paymentReference, couponApplied, reassignExistingTask }),
     },
     { throwOnError: true },
   );
   if (!response?.success || !response.data?.order || !Array.isArray(response.data.tasks)) {
     throw new Error(response?.error || 'Failed to link payment to booking');
+  }
+  return response;
+}
+
+export type OperationsBookingPaymentLink = {
+  taskId: string;
+  title: string;
+  bookingOrderId: string;
+};
+
+export async function getOperationsBookingPaymentLinks(
+  orderId: string,
+  paymentReference: string,
+): Promise<ApiResponse<{ linkedTasks: OperationsBookingPaymentLink[] }>> {
+  const response = await apiRequest<
+    ApiResponse<{ linkedTasks: OperationsBookingPaymentLink[] }>
+  >(
+    `/api/v1/tasks/operations/${encodeURIComponent(orderId)}/payment/check`,
+    {
+      method: 'POST',
+      body: JSON.stringify({ paymentReference }),
+    },
+    { throwOnError: true },
+  );
+  if (!response?.success || !Array.isArray(response.data?.linkedTasks)) {
+    throw new Error(response?.error || 'Failed to check payment links');
   }
   return response;
 }

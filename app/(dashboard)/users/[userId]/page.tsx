@@ -69,6 +69,7 @@ import { Upload, RefreshCw } from "lucide-react";
 import { AadhaarUploadDialog } from "@/components/kyc/AadhaarUploadDialog";
 import { getAadhaarUploadStatus } from "@/lib/api/kyc-reviews";
 import { getLocationCatalog } from "@/lib/api/locations";
+import type { UserRegisteredAddress } from "@/types";
 
 const TASKS_PER_PAGE = 5;
 const OFFERS_PER_PAGE = 5;
@@ -125,6 +126,42 @@ const getSafeNumber = (value: unknown): number => {
 
 const formatSkillLabel = (value: string): string =>
   value.replace(/[_-]+/g, " ").replace(/\b\w/g, (char) => char.toUpperCase());
+
+const getRegisteredAddressLines = (
+  address?: UserRegisteredAddress | null,
+): string[] => {
+  if (!address) return [];
+
+  const details = address.addressDetails;
+  const addressText = address.address?.trim();
+  const isIncludedInAddress = (value?: string | null) =>
+    Boolean(value?.trim() && addressText?.toLowerCase().includes(value.trim().toLowerCase()));
+  const remainingPlaceParts = [
+    details?.city || address.city,
+    details?.state || address.state,
+  ].filter((value) => value?.trim() && !isIncludedInAddress(value));
+  const addressLines = [
+    addressText,
+    [details?.doorNo, details?.landmark, details?.area]
+      .filter((value) => value?.trim() && !isIncludedInAddress(value))
+      .join(", "),
+    remainingPlaceParts.join(", "),
+    details?.pinCode && !isIncludedInAddress(details.pinCode)
+      ? `PIN: ${details.pinCode}`
+      : undefined,
+    (details?.country || address.country) &&
+    !isIncludedInAddress(details?.country || address.country)
+      ? details?.country || address.country
+      : undefined,
+    address.coordinates
+      ? `Coordinates: ${address.coordinates[1].toFixed(6)}, ${address.coordinates[0].toFixed(6)}`
+      : undefined,
+  ];
+
+  return addressLines.filter(
+    (line): line is string => typeof line === "string" && line.length > 0,
+  );
+};
 
 export default function UserDetailsPage() {
   const params = useParams();
@@ -234,6 +271,29 @@ export default function UserDetailsPage() {
     user?.savedAddresses?.find((address) => address.isDefault)?.city?.trim() ||
     user?.savedAddresses?.[0]?.city?.trim();
   const cityLabel = workAreaCityNames.join(", ") || profileCity;
+  const customerRegisteredAddress = user?.customerRegisteredAddress;
+  const partnerRegisteredAddress = user?.partnerRegisteredAddress;
+  const customerRegisteredAddressLines =
+    getRegisteredAddressLines(customerRegisteredAddress);
+  const partnerRegisteredAddressLines =
+    getRegisteredAddressLines(partnerRegisteredAddress);
+  const registeredAddressSections: Array<{
+    label: string;
+    lines: string[];
+  }> = [];
+  if (customerRegisteredAddressLines.length > 0) {
+    registeredAddressSections.push({
+      label: "Customer registered address",
+      lines: customerRegisteredAddressLines,
+    });
+  }
+  if (partnerRegisteredAddressLines.length > 0) {
+    registeredAddressSections.push({
+      label: "Partner registered address",
+      lines: partnerRegisteredAddressLines,
+    });
+  }
+  const serviceLocationLines = getRegisteredAddressLines(user?.location);
 
   useEffect(() => {
     if (locationCatalogError) {
@@ -1020,60 +1080,55 @@ export default function UserDetailsPage() {
                 </CardDescription>
               </CardHeader>
               <CardContent className="space-y-4">
-                {user.location && (
-                  <div>
-                    <Label className="text-sm font-medium text-gray-700 mb-2 block">
-                      {isPartnerUser ? "Registration Location" : "Primary Location"}
-                    </Label>
-                    <div className="p-3 rounded-lg border border-gray-200 bg-gray-50">
-                      {user.location.address && (
-                        <div className="flex items-start gap-2 mb-2">
-                          <MapPin className="h-4 w-4 text-gray-400 mt-0.5" />
-                          <div className="flex-1">
-                            <p className="text-sm text-gray-900">
-                              {user.location.address}
-                            </p>
-                            {user.location.addressDetails && (
-                              <div className="mt-1 text-xs text-gray-600 space-y-0.5">
-                                {user.location.addressDetails.doorNo && (
-                                  <p>{user.location.addressDetails.doorNo}</p>
-                                )}
-                                {user.location.addressDetails.area && (
-                                  <p>{user.location.addressDetails.area}</p>
-                                )}
-                                {user.location.addressDetails.city && (
-                                  <p>
-                                    {user.location.addressDetails.city}
-                                    {user.location.addressDetails.state &&
-                                      `, ${user.location.addressDetails.state}`}
-                                  </p>
-                                )}
-                                {user.location.addressDetails.pinCode && (
-                                  <p>
-                                    PIN: {user.location.addressDetails.pinCode}
-                                  </p>
-                                )}
-                                {user.location.addressDetails.country && (
-                                  <p>{user.location.addressDetails.country}</p>
-                                )}
-                              </div>
-                            )}
-                            {user.location.coordinates && (
-                              <p className="text-xs text-gray-500 mt-1">
-                                Coordinates:{" "}
-                                {user.location.coordinates[1].toFixed(6)},{" "}
-                                {user.location.coordinates[0].toFixed(6)}
+                {registeredAddressSections.length > 0 && (
+                  <div className="space-y-2">
+                    <p className="text-xs font-semibold uppercase tracking-wide text-gray-500">
+                      Registered addresses
+                    </p>
+                    <div className="space-y-2">
+                      {registeredAddressSections.map((section) => (
+                        <div
+                          key={section.label}
+                          className="rounded-lg border border-gray-200 bg-white p-3"
+                        >
+                          <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                            <Label className="text-sm font-medium text-gray-800">
+                              {section.label}
+                            </Label>
+                          </div>
+                          <div className="space-y-1">
+                            {section.lines.map((line, index) => (
+                              <p
+                                key={`${section.label}-${index}`}
+                                className="text-sm text-gray-600"
+                              >
+                                {line}
                               </p>
-                            )}
+                            ))}
                           </div>
                         </div>
-                      )}
-                      {!user.location.address && user.location.coordinates && (
-                        <p className="text-sm text-gray-600">
-                          Coordinates: {user.location.coordinates[1].toFixed(6)}
-                          , {user.location.coordinates[0].toFixed(6)}
-                        </p>
-                      )}
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {serviceLocationLines.length > 0 && (
+                  <div>
+                    <Label className="text-sm font-medium text-gray-700 mb-2 block">
+                      {isPartnerUser ? "Current location" : "Primary Location"}
+                    </Label>
+                    <div className="flex items-start gap-2 rounded-lg border border-gray-200 bg-gray-50 p-3">
+                      <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-gray-400" />
+                      <div className="space-y-1">
+                        {serviceLocationLines.map((line, index) => (
+                          <p
+                            key={`service-location-${index}`}
+                            className="text-sm text-gray-600"
+                          >
+                            {line}
+                          </p>
+                        ))}
+                      </div>
                     </div>
                   </div>
                 )}

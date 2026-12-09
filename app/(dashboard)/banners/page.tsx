@@ -358,7 +358,7 @@ export default function BannerManagementPage() {
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-gray-900 flex items-center gap-2">
             <ImageIcon className="h-6 w-6 text-amber-600" />
-            Banner &amp; App Launcher Icon Management
+            Banners &amp; App Icons
           </h1>
           <p className="text-sm text-gray-500 mt-1">
             Manage customer app banners and launcher icon settings from one place.
