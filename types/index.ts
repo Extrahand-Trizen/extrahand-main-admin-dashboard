@@ -542,8 +542,15 @@ export interface PaymentRefund {
   };
 }
 
+export type PaymentRefundFollowUpStatus =
+  | "pending_admin"
+  | "initiated"
+  | "bank_processing"
+  | "refund_credited";
+
 export interface PaymentRefundFollowUp {
   id: string;
+  refundFollowUpStatus: PaymentRefundFollowUpStatus;
   bookingOrderId: string;
   bookingItemId?: string;
   taskId?: string;

@@ -5,6 +5,7 @@ import {
   PaymentOverview,
   PaymentPayout,
   PaymentRefund,
+  PaymentRefundFollowUpStatus,
   PaymentRefundFollowUp,
   PaymentRefundDetails,
   PaymentTransaction,
@@ -136,17 +137,32 @@ export async function listPaymentRefunds(filters?: {
 export async function listPendingRefundFollowUps(filters?: {
   q?: string;
   postedBy?: 'customer' | 'team_member';
+  status?: PaymentRefundFollowUpStatus;
   limit?: number;
   offset?: number;
 }): Promise<ApiResponse<PaymentRefundFollowUp[]>> {
   const params = new URLSearchParams();
   if (filters?.q) params.append('q', filters.q);
   if (filters?.postedBy) params.append('postedBy', filters.postedBy);
+  if (filters?.status) params.append('status', filters.status);
   if (filters?.limit) params.append('limit', String(filters.limit));
   if (filters?.offset) params.append('offset', String(filters.offset));
   const query = params.toString();
   return apiRequest<ApiResponse<PaymentRefundFollowUp[]>>(
     `/api/v1/payments/refund-follow-ups${query ? `?${query}` : ''}`
+  );
+}
+
+export async function updateRefundFollowUpStatus(
+  id: string,
+  status: PaymentRefundFollowUpStatus
+): Promise<ApiResponse<{ id: string; refundFollowUpStatus: typeof status }>> {
+  return apiRequest<ApiResponse<{ id: string; refundFollowUpStatus: typeof status }>>(
+    `/api/v1/payments/refund-follow-ups/${encodeURIComponent(id)}/status`,
+    {
+      method: 'PATCH',
+      body: JSON.stringify({ status }),
+    }
   );
 }
 

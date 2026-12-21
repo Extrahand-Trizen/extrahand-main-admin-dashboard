@@ -5,6 +5,10 @@ export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs));
 }
 
+export function formatLocationNameForDisplay(value: string): string {
+  return value.replace(/\brajamahendravaram\b/gi, "Rajahmundry");
+}
+
 type TaskOverdueFields = {
   status?: string;
   scheduledDate?: string | Date | null;

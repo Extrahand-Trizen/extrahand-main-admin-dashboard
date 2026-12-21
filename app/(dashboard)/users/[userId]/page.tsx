@@ -49,7 +49,12 @@ import { getUserBankAccounts } from "@/lib/api/payments";
 import { listTasks, listApplications } from "@/lib/api/tasks";
 import { usePermissions } from "@/lib/hooks/usePermissions";
 import { useAuth } from "@/lib/hooks/useAuth";
-import { formatDate, formatDateTime, formatCurrency } from "@/lib/utils";
+import {
+  formatDate,
+  formatDateTime,
+  formatCurrency,
+  formatLocationNameForDisplay,
+} from "@/lib/utils";
 import { toast } from "sonner";
 import {
   Dialog,
@@ -134,6 +139,9 @@ const getRegisteredAddressLines = (
 
   const details = address.addressDetails;
   const addressText = address.address?.trim();
+  const displayAddressText = addressText
+    ? formatLocationNameForDisplay(addressText)
+    : undefined;
   const isIncludedInAddress = (value?: string | null) =>
     Boolean(value?.trim() && addressText?.toLowerCase().includes(value.trim().toLowerCase()));
   const remainingPlaceParts = [
@@ -141,7 +149,7 @@ const getRegisteredAddressLines = (
     details?.state || address.state,
   ].filter((value) => value?.trim() && !isIncludedInAddress(value));
   const addressLines = [
-    addressText,
+    displayAddressText,
     [details?.doorNo, details?.landmark, details?.area]
       .filter((value) => value?.trim() && !isIncludedInAddress(value))
       .join(", "),
@@ -160,7 +168,7 @@ const getRegisteredAddressLines = (
 
   return addressLines.filter(
     (line): line is string => typeof line === "string" && line.length > 0,
-  );
+  ).map(formatLocationNameForDisplay);
 };
 
 export default function UserDetailsPage() {
@@ -270,7 +278,10 @@ export default function UserDetailsPage() {
     user?.homeLocation?.city?.trim() ||
     user?.savedAddresses?.find((address) => address.isDefault)?.city?.trim() ||
     user?.savedAddresses?.[0]?.city?.trim();
-  const cityLabel = workAreaCityNames.join(", ") || profileCity;
+  const rawCityLabel = workAreaCityNames.join(", ") || profileCity;
+  const cityLabel = rawCityLabel
+    ? formatLocationNameForDisplay(rawCityLabel)
+    : undefined;
   const customerRegisteredAddress = user?.customerRegisteredAddress;
   const partnerRegisteredAddress = user?.partnerRegisteredAddress;
   const customerRegisteredAddressLines =
@@ -1205,7 +1216,7 @@ export default function UserDetailsPage() {
                             )}
                           </div>
                           <p className="text-sm text-gray-900 mt-1">
-                            {address.address}
+                            {formatLocationNameForDisplay(address.address)}
                           </p>
                           {address.addressDetails && (
                             <div className="mt-1 text-xs text-gray-600">
@@ -1217,7 +1228,7 @@ export default function UserDetailsPage() {
                               )}
                               {address.city && address.state && (
                                 <p>
-                                  {address.city}, {address.state}
+                                  {formatLocationNameForDisplay(address.city)}, {address.state}
                                 </p>
                               )}
                               {address.addressDetails.pinCode && (

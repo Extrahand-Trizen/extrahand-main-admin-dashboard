@@ -54,7 +54,13 @@ import { LinkOperationsBookingPaymentDialog } from "@/components/link-operations
 import { unassignHelper } from "@/lib/api/tasks";
 import { usePermissions } from "@/lib/hooks/usePermissions";
 import { useAuth } from "@/lib/hooks/useAuth";
-import { formatDate, formatCurrency, formatDateTime, isTaskOverdue } from "@/lib/utils";
+import {
+  formatDate,
+  formatCurrency,
+  formatDateTime,
+  formatLocationNameForDisplay,
+  isTaskOverdue,
+} from "@/lib/utils";
 import { toast } from "sonner";
 import {
   Dialog,
@@ -86,7 +92,7 @@ import {
 
 const formatLocationDisplay = (location: unknown): string => {
   if (!location) return "Not specified";
-  if (typeof location === "string") return location;
+  if (typeof location === "string") return formatLocationNameForDisplay(location);
   if (typeof location === "object") {
     const loc = location as {
       address?: string;
@@ -95,8 +101,12 @@ const formatLocationDisplay = (location: unknown): string => {
       country?: string;
     };
     return (
-      loc.address ||
-      [loc.city, loc.state, loc.country].filter(Boolean).join(", ") ||
+      (loc.address ? formatLocationNameForDisplay(loc.address) : undefined) ||
+      [
+        loc.city ? formatLocationNameForDisplay(loc.city) : undefined,
+        loc.state,
+        loc.country,
+      ].filter(Boolean).join(", ") ||
       "Location available"
     );
   }

@@ -62,7 +62,7 @@ import {
 } from "@/lib/api/users";
 import { getLocationAreas, getLocationCatalog } from "@/lib/api/locations";
 import { usePermissions } from "@/lib/hooks/usePermissions";
-import { formatDate } from "@/lib/utils";
+import { formatDate, formatLocationNameForDisplay } from "@/lib/utils";
 import { usePartnerCategoryOptions } from "@/lib/hooks/usePartnerCategoryOptions";
 import { toast } from "sonner";
 import { User, UserFilters } from "@/types";
@@ -412,7 +412,7 @@ const getUserCityLabel = (user: User) => {
     user.savedAddresses?.find((address) => address.isDefault)?.city?.trim() ||
     user.savedAddresses?.[0]?.city?.trim();
 
-  return city || '—';
+  return city ? formatLocationNameForDisplay(city) : '—';
 };
 
 const getUserAddress = (user: User) => {
@@ -671,14 +671,17 @@ export default function UsersPage() {
   const isPartnerRole = roleFilter.trim().toLowerCase() === "partner";
   const showPartnerRegistrationProgress =
     isPartnerRole && registrationFilter === "incomplete";
+  const selectedCatalogCity = userFilterCities.find(
+    (city) => city.name.trim().toLowerCase() === cityFilter.trim().toLowerCase(),
+  ) ?? userFilterCities.find(
+    (city) =>
+      formatLocationNameForDisplay(city.name).trim().toLowerCase() ===
+      formatLocationNameForDisplay(cityFilter).trim().toLowerCase(),
+  );
   const selectedCityFilter =
-    locationCatalogData &&
-    cityFilter !== "all" &&
-    !userFilterCities.some(
-      (city) => city.name.trim().toLowerCase() === cityFilter.trim().toLowerCase(),
-    )
+    cityFilter === "all"
       ? "all"
-      : cityFilter;
+      : selectedCatalogCity?.name ?? (locationCatalogData ? "all" : cityFilter);
   const selectedLocationCity = cities.find(
     (city) =>
       city.name.trim().toLowerCase() === selectedCityFilter.trim().toLowerCase(),
@@ -1298,7 +1301,7 @@ export default function UsersPage() {
                   <SelectItem value="all">All Cities</SelectItem>
                   {userFilterCities.map((city) => (
                     <SelectItem key={city.id} value={city.name}>
-                      {city.name}
+                      {formatLocationNameForDisplay(city.name)}
                     </SelectItem>
                   ))}
                 </SelectContent>
@@ -1617,7 +1620,7 @@ export default function UsersPage() {
                                     key={`${location.city}-${location.zone ?? "areas"}-${index}`}
                                   >
                                     <p className="font-medium text-gray-700">
-                                      {location.city}
+                                      {formatLocationNameForDisplay(location.city)}
                                     </p>
                                     {location.zone && <p>{location.zone}</p>}
                                     {location.areas.length > 0 && (

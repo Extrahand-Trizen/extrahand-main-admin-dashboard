@@ -2,11 +2,12 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { AlertCircle, ArrowUpRight, Clock3, RefreshCw, Search } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { toast } from "sonner";
 import {
   Table,
   TableBody,
@@ -22,10 +23,17 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { listPendingRefundFollowUps } from "@/lib/api/payments";
+import { listPendingRefundFollowUps, updateRefundFollowUpStatus } from "@/lib/api/payments";
 import { usePermissions } from "@/lib/hooks/usePermissions";
 
 const PAGE_SIZE = 20;
+const REFUND_FOLLOW_UP_STATUSES = [
+  { value: "pending_admin", label: "Not updated" },
+  { value: "initiated", label: "ExtraHand initiated your refund" },
+  { value: "bank_processing", label: "Bank is processing" },
+  { value: "refund_credited", label: "Refund credited" },
+] as const;
+type RefundFollowUpStatus = (typeof REFUND_FOLLOW_UP_STATUSES)[number]["value"];
 
 function formatDate(value?: string): string {
   if (!value) return "Date unavailable";
@@ -51,11 +59,13 @@ function getRefundErrorMessage(value?: string): string {
 }
 
 export default function PendingRefundsPage() {
-  const { hasPermission } = usePermissions();
+  const { hasPermission, isSuperAdmin } = usePermissions();
+  const queryClient = useQueryClient();
   const [page, setPage] = useState(1);
   const [search, setSearch] = useState("");
   const [debouncedSearch, setDebouncedSearch] = useState("");
   const [postedBy, setPostedBy] = useState<"all" | "customer" | "team_member">("customer");
+  const [statusFilter, setStatusFilter] = useState<"all" | RefundFollowUpStatus>("all");
 
   useEffect(() => {
     const timeout = window.setTimeout(() => setDebouncedSearch(search.trim()), 300);
@@ -63,11 +73,12 @@ export default function PendingRefundsPage() {
   }, [search]);
 
   const { data, isLoading, isError, error, refetch, isFetching } = useQuery({
-    queryKey: ["pending-refund-follow-ups", page, debouncedSearch, postedBy],
+    queryKey: ["pending-refund-follow-ups", page, debouncedSearch, postedBy, statusFilter],
     queryFn: () =>
       listPendingRefundFollowUps({
         q: debouncedSearch,
         postedBy: postedBy === "all" ? undefined : postedBy,
+        status: statusFilter === "all" ? undefined : statusFilter,
         limit: PAGE_SIZE,
         offset: (page - 1) * PAGE_SIZE,
       }),
@@ -75,6 +86,35 @@ export default function PendingRefundsPage() {
     retry: false,
     staleTime: 30_000,
   });
+  const updateStatusMutation = useMutation({
+    mutationFn: async ({ id, status }: {
+      id: string;
+      status: RefundFollowUpStatus;
+    }) => {
+      const response = await updateRefundFollowUpStatus(id, status);
+      if (
+        !response.success ||
+        !response.data ||
+        response.data.id !== id ||
+        response.data.refundFollowUpStatus !== status
+      ) {
+        throw new Error("The server did not confirm the updated refund status.");
+      }
+      return response.data;
+    },
+    onSuccess: async () => {
+      toast.success("Refund follow-up status updated");
+      await queryClient.invalidateQueries({ queryKey: ["pending-refund-follow-ups"] });
+    },
+    onError: (mutationError) => {
+      toast.error(
+        mutationError instanceof Error
+          ? mutationError.message
+          : "Failed to update refund follow-up status"
+      );
+    },
+  });
+  const canUpdateStatus = isSuperAdmin || hasPermission("payment.update");
 
   if (!hasPermission("payment.list")) {
     return (
@@ -96,8 +136,7 @@ export default function PendingRefundsPage() {
             Refund Follow-ups
           </h1>
           <p className="mt-1 max-w-2xl text-sm text-gray-500">
-            Cancelled services whose automatic refund needs admin follow-up. Verify the payment
-            status before attempting another refund.
+            Track refund progress for cancelled services and update each stage as it advances.
           </p>
         </div>
         <Button
@@ -122,15 +161,15 @@ export default function PendingRefundsPage() {
                 <div className="flex flex-wrap items-center gap-2">
                   <CardTitle className="text-base">Refund follow-ups</CardTitle>
                   <span className="rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-semibold text-amber-800">
-                    {isLoading ? "Loading" : `${total.toLocaleString()} pending`}
+                    {isLoading ? "Loading" : `${total.toLocaleString()} follow-ups`}
                   </span>
                 </div>
                 <p className="mt-1 text-sm text-gray-500">
-                  Review services where an automatic refund needs attention.
+                  Review refund status and progress.
                 </p>
               </div>
             </div>
-            <div className="grid w-full gap-2 sm:grid-cols-[minmax(0,1fr)_12rem] lg:max-w-xl">
+            <div className="grid w-full gap-2 sm:grid-cols-[minmax(0,1fr)_12rem_14rem] lg:max-w-4xl">
               <label>
                 <span className="sr-only">Search refund follow-ups</span>
                 <div className="relative">
@@ -147,6 +186,38 @@ export default function PendingRefundsPage() {
                     aria-label="Search refund follow-ups by booking ID, service, or customer"
                   />
                 </div>
+              </label>
+              <label>
+                <span className="sr-only">Filter by refund status</span>
+                <Select
+                  value={statusFilter}
+                  onValueChange={(value) => {
+                    if (value === "all") {
+                      setStatusFilter("all");
+                      setPage(1);
+                      return;
+                    }
+                    const selectedStatus = REFUND_FOLLOW_UP_STATUSES.find(
+                      (status) => status.value === value
+                    );
+                    if (selectedStatus) {
+                      setStatusFilter(selectedStatus.value);
+                      setPage(1);
+                    }
+                  }}
+                >
+                  <SelectTrigger aria-label="Filter refunds by status">
+                    <SelectValue placeholder="Refund status" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="all">All statuses</SelectItem>
+                    {REFUND_FOLLOW_UP_STATUSES.map((status) => (
+                      <SelectItem key={status.value} value={status.value}>
+                        {status.label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
               </label>
               <label>
                 <span className="sr-only">Filter by who posted the task</span>
@@ -195,7 +266,7 @@ export default function PendingRefundsPage() {
               </div>
             </div>
           ) : isLoading ? (
-            <Table className="min-w-[980px]">
+            <Table className="min-w-[1080px]">
               <TableHeader className="bg-gray-50/80">
                 <TableRow>
                   <TableHead>Service</TableHead>
@@ -203,13 +274,14 @@ export default function PendingRefundsPage() {
                   <TableHead>Customer</TableHead>
                   <TableHead>Posted at</TableHead>
                   <TableHead>Refund issue</TableHead>
+                  <TableHead>Status</TableHead>
                   <TableHead className="text-right">Actions</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
                 {Array.from({ length: 4 }, (_, index) => (
                   <TableRow key={`pending-refund-loading-${index}`}>
-                    {Array.from({ length: 6 }, (_, cell) => (
+                    {Array.from({ length: 7 }, (_, cell) => (
                       <TableCell key={cell}>
                         <div className="h-4 animate-pulse rounded bg-gray-100" />
                       </TableCell>
@@ -225,19 +297,20 @@ export default function PendingRefundsPage() {
               </span>
               <p className="mt-3 font-semibold text-gray-900">You’re all caught up</p>
               <p className="mt-1 text-sm text-gray-500">
-                Services will appear here when an automatic refund needs admin follow-up.
+                Refund follow-ups will appear here when they need an update.
               </p>
             </div>
           ) : (
-            <Table className="min-w-[980px]">
+            <Table className="min-w-[1080px]">
               <TableHeader className="bg-gray-50/80">
                 <TableRow>
-                  <TableHead className="w-[15%]">Service</TableHead>
-                  <TableHead className="w-[13%]">Booking</TableHead>
-                  <TableHead className="w-[16%]">Customer</TableHead>
-                  <TableHead className="w-[15%]">Posted at</TableHead>
-                  <TableHead className="w-[25%]">Refund issue</TableHead>
-                  <TableHead className="w-[16%] text-right">Actions</TableHead>
+                  <TableHead className="w-[13%]">Service</TableHead>
+                  <TableHead className="w-[12%]">Booking</TableHead>
+                  <TableHead className="w-[15%]">Customer</TableHead>
+                  <TableHead className="w-[14%]">Posted at</TableHead>
+                  <TableHead className="w-[22%]">Refund issue</TableHead>
+                  <TableHead className="w-[14%]">Status</TableHead>
+                  <TableHead className="w-[10%] text-right">Actions</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -276,22 +349,61 @@ export default function PendingRefundsPage() {
                       </div>
                     </TableCell>
                     <TableCell>
-                      <div className="rounded-lg border border-amber-200 bg-amber-50/70 px-3 py-2.5">
-                        <div className="flex gap-2">
-                          <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-amber-700" />
-                          <div className="min-w-0">
-                            <p className="text-xs font-semibold text-amber-900">
-                              Automatic refund needs review
-                            </p>
-                            <p
-                              className="mt-0.5 line-clamp-2 break-words text-xs leading-4 text-amber-900/90"
-                              title={getRefundErrorMessage(row.refundError)}
-                            >
-                              {getRefundErrorMessage(row.refundError)}
-                            </p>
+                      {row.refundFollowUpStatus === "pending_admin" ? (
+                        <div className="rounded-lg border border-amber-200 bg-amber-50/70 px-3 py-2.5">
+                            <div className="flex gap-2">
+                              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-amber-700" />
+                              <div className="min-w-0">
+                                <p className="text-xs font-semibold text-amber-900">
+                                  Automatic refund needs review
+                                </p>
+                                <p
+                                  className="mt-0.5 line-clamp-2 break-words text-xs leading-4 text-amber-900/90"
+                                  title={getRefundErrorMessage(row.refundError)}
+                                >
+                                  {getRefundErrorMessage(row.refundError)}
+                                </p>
+                              </div>
                           </div>
-                        </div>
-                      </div>
+                          </div>
+                      ) : (
+                          <p className="rounded-lg border border-blue-200 bg-blue-50/70 px-3 py-2.5 text-xs font-semibold text-blue-900">
+                            {REFUND_FOLLOW_UP_STATUSES.find(
+                              (status) => status.value === row.refundFollowUpStatus
+                            )?.label}
+                          </p>
+                      )}
+                    </TableCell>
+                    <TableCell>
+                      <Select
+                        value={row.refundFollowUpStatus}
+                        disabled={!canUpdateStatus || updateStatusMutation.isPending}
+                        onValueChange={(value) => {
+                          const selectedStatus = REFUND_FOLLOW_UP_STATUSES.find(
+                            (status) => status.value === value
+                          );
+                          if (selectedStatus) {
+                            updateStatusMutation.mutate({
+                              id: row.id,
+                              status: selectedStatus.value,
+                            });
+                          }
+                        }}
+                      >
+                        <SelectTrigger
+                          className="min-w-[165px]"
+                          aria-label={`Refund status for ${row.serviceName}`}
+                        >
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {REFUND_FOLLOW_UP_STATUSES.map((status) => (
+                            <SelectItem key={status.value} value={status.value}>
+                              {status.label}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
                     </TableCell>
                     <TableCell>
                       <div className="flex flex-col items-stretch gap-2">
