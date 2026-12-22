@@ -142,7 +142,11 @@ export function Sidebar({ isMobileOpen = false, onClose }: SidebarProps) {
       .some((path) => pathname === path || pathname?.startsWith(`${path}/`)),
   );
   const [priceSettingsOpen, setPriceSettingsOpen] = useState(
-    ['/category-minimums', '/location-pricing', '/hourly-helper-availability', '/book-now-availability']
+    ['/category-minimums', '/location-pricing']
+      .some((path) => pathname === path || pathname?.startsWith(`${path}/`)),
+  );
+  const [serviceAvailabilityOpen, setServiceAvailabilityOpen] = useState(
+    ['/hourly-helper-availability', '/book-now-availability']
       .some((path) => pathname === path || pathname?.startsWith(`${path}/`)),
   );
 
@@ -553,19 +557,62 @@ export function Sidebar({ isMobileOpen = false, onClose }: SidebarProps) {
                               Partner Categories
                             </Link>
                           )}
-                          {isOperationsAdminRole && !isSuperAdmin && (
-                            <Link
-                              href="/book-now-availability"
-                              onClick={handleLinkClick}
-                              className={cn(
-                                'block rounded-md px-3 py-2 text-sm font-medium transition-colors',
-                                pathname === '/book-now-availability'
-                                  ? 'bg-yellow-50 text-yellow-700'
-                                  : 'text-gray-600 hover:bg-yellow-50/50 hover:text-yellow-600',
+                          {(isSuperAdmin || isOperationsAdminRole) && (
+                            <div className="space-y-1">
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setServiceAvailabilityOpen((open) => !open)
+                                }
+                                aria-expanded={serviceAvailabilityOpen}
+                                className={cn(
+                                  'flex w-full items-center justify-between rounded-md px-3 py-2 text-sm font-medium transition-colors',
+                                  ['/hourly-helper-availability', '/book-now-availability']
+                                    .some((path) => pathname === path || pathname?.startsWith(`${path}/`))
+                                    ? 'text-yellow-700'
+                                    : 'text-gray-600 hover:bg-yellow-50/50 hover:text-yellow-600',
+                                )}
+                              >
+                                <span>Service Availability</span>
+                                {serviceAvailabilityOpen ? (
+                                  <ChevronDown className="h-4 w-4" />
+                                ) : (
+                                  <ChevronRight className="h-4 w-4" />
+                                )}
+                              </button>
+                              {serviceAvailabilityOpen && (
+                                <div className="ml-3 space-y-1 border-l border-gray-200 pl-2">
+                                  {isSuperAdmin && (
+                                    <Link
+                                      href="/hourly-helper-availability"
+                                      onClick={handleLinkClick}
+                                      className={cn(
+                                        'block rounded-md px-3 py-2 text-xs font-medium transition-colors',
+                                        pathname === '/hourly-helper-availability' ||
+                                          pathname?.startsWith('/hourly-helper-availability/')
+                                          ? 'bg-yellow-50 text-yellow-700'
+                                          : 'text-gray-500 hover:bg-yellow-50/50 hover:text-yellow-600',
+                                      )}
+                                    >
+                                      Hourly Availability
+                                    </Link>
+                                  )}
+                                  <Link
+                                    href="/book-now-availability"
+                                    onClick={handleLinkClick}
+                                    className={cn(
+                                      'block rounded-md px-3 py-2 text-xs font-medium transition-colors',
+                                      pathname === '/book-now-availability' ||
+                                        pathname?.startsWith('/book-now-availability/')
+                                        ? 'bg-yellow-50 text-yellow-700'
+                                        : 'text-gray-500 hover:bg-yellow-50/50 hover:text-yellow-600',
+                                    )}
+                                  >
+                                    Book Now Availability
+                                  </Link>
+                                </div>
                               )}
-                            >
-                              Book Now Availability
-                            </Link>
+                            </div>
                           )}
                           {isSuperAdmin && (
                             <div className="space-y-1">
@@ -575,7 +622,7 @@ export function Sidebar({ isMobileOpen = false, onClose }: SidebarProps) {
                                 aria-expanded={priceSettingsOpen}
                                 className={cn(
                                   'flex w-full items-center justify-between rounded-md px-3 py-2 text-sm font-medium transition-colors',
-                                  ['/category-minimums', '/location-pricing', '/hourly-helper-availability', '/book-now-availability']
+                                  ['/category-minimums', '/location-pricing']
                                     .some((path) => pathname === path || pathname?.startsWith(`${path}/`))
                                     ? 'text-yellow-700'
                                     : 'text-gray-600 hover:bg-yellow-50/50 hover:text-yellow-600',
@@ -597,8 +644,6 @@ export function Sidebar({ isMobileOpen = false, onClose }: SidebarProps) {
                                     { name: 'Category Pricing & Minimums', href: '/category-minimums' },
                                     { name: 'Location Pricing', href: '/location-pricing' },
                                     { name: 'Configure Price', href: '/location-pricing/configure' },
-                                    { name: 'Hourly Availability', href: '/hourly-helper-availability' },
-                                    { name: 'Book Now Availability', href: '/book-now-availability' },
                                   ].map((priceItem) => (
                                     <Link
                                       key={priceItem.href}

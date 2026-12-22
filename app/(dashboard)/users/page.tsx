@@ -965,18 +965,6 @@ export default function UsersPage() {
     pages: 1,
   };
 
-  const { data: registeredCountData } = useQuery({
-    queryKey: ["users-registered-count", activeUserFilters],
-    queryFn: () =>
-      listUsers({
-        ...activeUserFilters,
-        page: 1,
-        limit: 1,
-      }),
-    enabled: hasPermission("user.list") && isLoaded,
-    retry: false,
-  });
-
   const { data: verifiedCountData } = useQuery({
     queryKey: [
       "users-verified-count",
@@ -993,8 +981,6 @@ export default function UsersPage() {
     retry: false,
   });
 
-  const registeredInRange = registeredCountData?.pagination?.total ?? 0;
-  const verifiedInRange = verifiedCountData?.pagination?.total ?? 0;
   const selectedRoleLabel =
     roleFilter === "empty"
       ? "users without a role"
@@ -1491,7 +1477,7 @@ export default function UsersPage() {
               {createdFrom || createdTo ? " in selected date range" : ""}
             </p>
             <p className="text-2xl font-semibold text-gray-900">
-              {Number(registeredInRange).toLocaleString()}
+              {data?.pagination?.total?.toLocaleString() ?? ""}
             </p>
           </CardContent>
         </Card>
@@ -1502,7 +1488,7 @@ export default function UsersPage() {
               {createdFrom || createdTo ? " in selected date range" : ""}
             </p>
             <p className="text-2xl font-semibold text-gray-900">
-              {Number(verifiedInRange).toLocaleString()}
+              {verifiedCountData?.pagination?.total?.toLocaleString() ?? ""}
             </p>
           </CardContent>
         </Card>
@@ -1514,9 +1500,11 @@ export default function UsersPage() {
           <div className="flex items-center justify-between">
             <CardTitle className="text-lg">Users List</CardTitle>
             <div className="flex items-center gap-2">
-              <Badge variant="secondary">
-                {pagination.total} {pagination.total === 1 ? "user" : "users"}
-              </Badge>
+              {data ? (
+                <Badge variant="secondary">
+                  {pagination.total} {pagination.total === 1 ? "user" : "users"}
+                </Badge>
+              ) : null}
               <Button
                 variant="outline"
                 size="sm"
@@ -1793,9 +1781,13 @@ export default function UsersPage() {
 
                 <div className="flex items-center gap-6">
                   <div className="text-sm text-gray-600">
-                    Showing {(page - 1) * limit + 1} to{" "}
-                    {Math.min(page * limit, pagination.total)} of{" "}
-                    {pagination.total} users
+                    {data ? (
+                      <>
+                        Showing {(page - 1) * limit + 1} to{" "}
+                        {Math.min(page * limit, pagination.total)} of{" "}
+                        {pagination.total} users
+                      </>
+                    ) : null}
                   </div>
                   <div className="flex items-center gap-2">
                     <Button
