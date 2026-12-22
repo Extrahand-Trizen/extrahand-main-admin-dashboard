@@ -12,7 +12,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { listPaymentPayouts, updatePaymentPayoutStatus, updatePayoutTeamTest, getUserBankAccounts, deletePaymentPayout, enrichPaymentPayouts } from "@/lib/api/payments";
+import { listPaymentPayouts, updatePaymentPayoutStatus, updatePayoutTeamTest, getUserBankAccounts, deletePaymentPayout } from "@/lib/api/payments";
 import { usePermissions } from "@/lib/hooks/usePermissions";
 import { formatDateTime } from "@/lib/utils";
 import { toast } from "sonner";
@@ -106,38 +106,6 @@ export default function PaymentPayoutsPage() {
   const rows = data?.data || [];
   const total = data?.pagination?.total ?? data?.total ?? rows.length;
   const hasMore = (page * PAGE_SIZE) < total;
-
-  // Lazy enrichment — loads after the table renders with fallback IDs
-  const { data: enrichmentMap } = useQuery({
-    queryKey: ["payment-payouts-enrich", rows.map((r: any) => r.id).sort(), environment],
-    queryFn: () =>
-      enrichPaymentPayouts({ ids: rows.map((r: any) => r.id), environment }).then(
-        (res) => (res?.data || {}) as Record<string, any>
-      ),
-    enabled: rows.length > 0,
-    retry: false,
-    staleTime: 60000,
-  });
-
-  // Merge enrichment into rows so existing fallback JSX works unchanged
-  const enrichedRows = rows.map((row: any) => {
-    const e = enrichmentMap?.[row.id];
-    if (!e) return row;
-    return {
-      ...row,
-      teamTest: e.teamTest ?? row.teamTest,
-      links: {
-        ...row.links,
-        customerUserId: e.customerUserId || row.links?.customerUserId,
-        helperUserId: e.helperUserId || row.links?.helperUserId,
-        customerName: e.customerName || row.links?.customerName,
-        helperName: e.helperName || row.links?.helperName,
-        taskTitle: e.taskTitle || row.links?.taskTitle,
-      },
-    };
-  });
-
-
 
   const handleStatusChange = async (payoutId: string, nextStatus: string) => {
     try {
@@ -235,7 +203,7 @@ export default function PaymentPayoutsPage() {
                       </td>
                     </tr>
                   ) : (
-                    enrichedRows.map((row: any) => (
+                    rows.map((row: any) => (
                       <tr key={row.payoutId} className="border-t">
                       <td className="px-3 py-2 text-sm text-gray-700">
                         {row.createdAt ? formatDateTime(row.createdAt) : "—"}
@@ -247,7 +215,7 @@ export default function PaymentPayoutsPage() {
                             className="text-blue-600 hover:underline"
                             href={`/users/${encodeURIComponent(row.links?.customerUserId || row.CustomerUid)}`}
                           >
-                            {enrichmentMap?.[row.id] !== undefined ? (enrichmentMap[row.id]?.customerName ?? "Account Deleted") : row.CustomerUid}
+                            {row.links?.customerName || "Account Deleted"}
                           </Link>
                         ) : (
                           "—"
@@ -259,7 +227,7 @@ export default function PaymentPayoutsPage() {
                             className="text-blue-600 hover:underline"
                             href={`/tasks/${encodeURIComponent(row.links?.taskId || row.taskId)}`}
                           >
-                            {enrichmentMap?.[row.id] !== undefined ? (enrichmentMap[row.id]?.taskTitle ?? "Task Deleted") : row.taskId}
+                            {row.links?.taskTitle || "Task Deleted"}
                           </Link>
                         ) : (
                           "—"
@@ -271,7 +239,7 @@ export default function PaymentPayoutsPage() {
                             className="text-blue-600 hover:underline"
                             href={`/users/${encodeURIComponent(row.links?.helperUserId || row.performerUid)}`}
                           >
-                            {enrichmentMap?.[row.id] !== undefined ? (enrichmentMap[row.id]?.helperName ?? "Account Deleted") : row.performerUid}
+                            {row.links?.helperName || "Account Deleted"}
                           </Link>
                         ) : (
                           "—"

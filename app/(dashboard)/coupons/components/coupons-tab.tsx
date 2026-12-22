@@ -19,7 +19,7 @@ import {
   type HubSection,
   type ServiceContent,
 } from "@/lib/api/coupon-management";
-import { Field, FormDialog, Notice, Pager, PanelHeader, StatusBadge, fieldClass, textareaClass } from "./shared";
+import { Field, FormDialog, Notice, Pager, PanelHeader, fieldClass, textareaClass } from "./shared";
 
 function CouponMetric({
   label,
@@ -145,6 +145,32 @@ const emptyForm = (): CouponFormState => ({
 
 function labelFor(slug: string, targets: Target[]) {
   return targets.find((target) => target.slug === slug)?.label || slug;
+}
+
+function couponIsExpired(coupon: Coupon, now = new Date()) {
+  if (!coupon.expiryDate) return false;
+  const expiryDate = new Date(coupon.expiryDate);
+  if (Number.isNaN(expiryDate.getTime())) return false;
+  return Date.UTC(expiryDate.getUTCFullYear(), expiryDate.getUTCMonth(), expiryDate.getUTCDate()) <
+    Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate());
+}
+
+function CouponStatusBadge({ coupon }: { coupon: Coupon }) {
+  const expired = couponIsExpired(coupon);
+  const active = coupon.isActive && !expired;
+  return (
+    <span
+      className={`inline-flex items-center rounded-full px-2.5 py-1 text-xs font-semibold ${
+        expired
+          ? "bg-amber-100 text-amber-800"
+          : active
+            ? "bg-green-100 text-green-800"
+            : "bg-gray-100 text-gray-600"
+      }`}
+    >
+      {expired ? "Expired" : active ? "Active" : "Inactive"}
+    </span>
+  );
 }
 
 function flowsFor(serviceIds: string[], targets: Target[]) {
@@ -391,7 +417,7 @@ export default function CouponsTab() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [listQuery, setListQuery] = useState("");
-  const [status, setStatus] = useState<"all" | "active" | "inactive">("all");
+  const [status, setStatus] = useState<"all" | "active" | "inactive" | "expired">("all");
   const [flow, setFlow] = useState<"all" | CouponFlow>("all");
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(0);
@@ -434,8 +460,10 @@ export default function CouponsTab() {
   const filtered = useMemo(() => {
     const query = listQuery.trim().toLowerCase();
     return coupons.filter((coupon) => {
-      if (status === "active" && !coupon.isActive) return false;
-      if (status === "inactive" && coupon.isActive) return false;
+      const expired = couponIsExpired(coupon);
+      if (status === "active" && (!coupon.isActive || expired)) return false;
+      if (status === "inactive" && (coupon.isActive || expired)) return false;
+      if (status === "expired" && !expired) return false;
       if (flow !== "all" && !(coupon.applicableFlows || []).includes(flow)) return false;
       if (!query) return true;
       return [coupon.code, coupon.applicableTo, ...(coupon.serviceIds || []), ...(coupon.applicableFlows || []), ...(coupon.serviceIds || []).map((slug) => labelFor(slug, targets))].join(" ").toLowerCase().includes(query);
@@ -444,8 +472,9 @@ export default function CouponsTab() {
   const paged = pageSize === 0
     ? filtered
     : filtered.slice((page - 1) * pageSize, page * pageSize);
-  const activeCount = coupons.filter((coupon) => coupon.isActive).length;
-  const inactiveCount = coupons.length - activeCount;
+  const activeCount = coupons.filter((coupon) => coupon.isActive && !couponIsExpired(coupon)).length;
+  const expiredCount = coupons.filter((coupon) => couponIsExpired(coupon)).length;
+  const inactiveCount = coupons.length - activeCount - expiredCount;
   const globalSingleUseCount = coupons.filter((coupon) => coupon.redemptionScope === "GLOBAL_SINGLE_USE").length;
 
   const closeForm = () => { setForm(null); setEditing(null); setFormError(null); };
@@ -546,17 +575,18 @@ export default function CouponsTab() {
           <Button className="bg-amber-500 text-gray-950 shadow-sm hover:bg-amber-400" onClick={openCreate}><Plus />Create coupon</Button>
         </div>}
       />
-      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
         <CouponMetric label="All coupons" value={coupons.length} detail="Created coupon codes" icon={<Ticket className="h-5 w-5" />} tone="amber" />
         <CouponMetric label="Active" value={activeCount} detail="Available to customers" icon={<CheckCircle2 className="h-5 w-5" />} tone="green" />
-        <CouponMetric label="Inactive" value={inactiveCount} detail="Currently disabled" icon={<CircleDashed className="h-5 w-5" />} tone="slate" />
+        <CouponMetric label="Inactive" value={inactiveCount} detail="Manually disabled" icon={<CircleDashed className="h-5 w-5" />} tone="slate" />
+        <CouponMetric label="Expired" value={expiredCount} detail="Past their expiry date" icon={<CircleDashed className="h-5 w-5" />} tone="amber" />
         <CouponMetric label="Single-use" value={globalSingleUseCount} detail="One redemption globally" icon={<Ticket className="h-5 w-5" />} tone="blue" />
       </div>
       <div className="flex flex-col gap-3 rounded-xl border border-gray-200 bg-white p-3 shadow-sm sm:flex-row sm:items-center">
         <Input className="min-w-0 flex-1 border-gray-200 bg-gray-50/60 sm:max-w-md" value={listQuery} onChange={(event) => { setListQuery(event.target.value); setPage(1); }} placeholder="Search code, service, or category…" />
         <div className="flex flex-wrap gap-2">
           <select className={`${fieldClass} w-auto min-w-32 bg-gray-50/60`} value={status} onChange={(event) => { setStatus(event.target.value as typeof status); setPage(1); }}>
-            <option value="all">All status</option><option value="active">Active</option><option value="inactive">Inactive</option>
+            <option value="all">All status</option><option value="active">Active</option><option value="inactive">Inactive</option><option value="expired">Expired</option>
           </select>
           <select className={`${fieldClass} w-auto min-w-36 bg-gray-50/60`} value={flow} onChange={(event) => { setFlow(event.target.value as typeof flow); setPage(1); }}>
             <option value="all">All flows</option><option value="BOOK_NOW">Book Now</option><option value="POST_COMPARE">Post &amp; Compare</option>
@@ -578,7 +608,7 @@ export default function CouponsTab() {
                   {(coupon.serviceIds || []).length > 2 ? ` +${coupon.serviceIds.length - 2} more` : ""}
                 </p>
               </div>
-              <StatusBadge active={coupon.isActive} />
+              <CouponStatusBadge coupon={coupon} />
             </div>
             <div className="mt-4 grid grid-cols-2 gap-3 rounded-lg bg-gray-50 p-3">
               <div>
@@ -605,8 +635,8 @@ export default function CouponsTab() {
             </div>
             <div className="mt-4 grid grid-cols-2 gap-2">
               <Button size="sm" variant="outline" className="w-full" onClick={() => openEdit(coupon)}><Pencil />Edit</Button>
-              <Button size="sm" variant={coupon.isActive ? "secondary" : "default"} className="w-full" onClick={() => void runAction(() => updateCouponStatus(coupon._id, !coupon.isActive), "Status update failed")}>
-                {coupon.isActive ? "Deactivate" : "Activate"}
+              <Button size="sm" variant={coupon.isActive ? "secondary" : "default"} className="w-full" disabled={couponIsExpired(coupon) && !coupon.isActive} onClick={() => void runAction(() => updateCouponStatus(coupon._id, !coupon.isActive), "Status update failed")}>
+                {couponIsExpired(coupon) && !coupon.isActive ? "Expired" : coupon.isActive ? "Deactivate" : "Activate"}
               </Button>
               <Button size="sm" variant="destructive" className="col-span-2 w-full" onClick={() => { if (window.confirm(`Delete coupon ${coupon.code}? This cannot be undone.`)) void runAction(() => deleteCoupon(coupon._id), "Delete failed"); }}>
                 <Trash2 />Delete
@@ -630,10 +660,10 @@ export default function CouponsTab() {
               <td className="px-4 py-4 text-gray-600">₹{coupon.minOrderAmount}</td>
               <td className="max-w-64 px-4 py-4 text-gray-600">{coupon.applicableTo === "ALL_SERVICES" ? "Everything" : (coupon.serviceIds || []).slice(0, 2).map((slug) => labelFor(slug, targets)).join(", ")}{(coupon.serviceIds || []).length > 2 ? ` +${coupon.serviceIds.length - 2} more` : ""}</td>
               <td className="px-4 py-4"><div className="flex flex-wrap gap-1">{(coupon.applicableFlows || []).map((item) => <Badge variant="outline" className="whitespace-nowrap" key={item}>{item === "BOOK_NOW" ? "Book Now" : "Post & Compare"}</Badge>)}</div></td>
-              <td className="px-4 py-3"><StatusBadge active={coupon.isActive} /></td>
+              <td className="px-4 py-3"><CouponStatusBadge coupon={coupon} /></td>
               <td className="px-4 py-3"><div className="flex flex-wrap gap-1">
                 <Button size="sm" variant="outline" onClick={() => openEdit(coupon)}><Pencil />Edit</Button>
-                <Button size="sm" variant={coupon.isActive ? "secondary" : "default"} onClick={() => void runAction(() => updateCouponStatus(coupon._id, !coupon.isActive), "Status update failed")}>{coupon.isActive ? "Deactivate" : "Activate"}</Button>
+                <Button size="sm" variant={coupon.isActive ? "secondary" : "default"} disabled={couponIsExpired(coupon) && !coupon.isActive} onClick={() => void runAction(() => updateCouponStatus(coupon._id, !coupon.isActive), "Status update failed")}>{couponIsExpired(coupon) && !coupon.isActive ? "Expired" : coupon.isActive ? "Deactivate" : "Activate"}</Button>
                 <Button size="sm" variant="destructive" onClick={() => { if (window.confirm(`Delete coupon ${coupon.code}? This cannot be undone.`)) void runAction(() => deleteCoupon(coupon._id), "Delete failed"); }}><Trash2 />Delete</Button>
               </div></td>
             </tr>)}
