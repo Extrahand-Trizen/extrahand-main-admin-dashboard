@@ -669,6 +669,10 @@ export default function UsersPage() {
     }),
   );
   const isPartnerRole = roleFilter.trim().toLowerCase() === "partner";
+  const isPartnerServiceAreaRole =
+    isPartnerRole ||
+    roleFilter.trim().toLowerCase() === "both" ||
+    roleFilter.trim().toLowerCase() === "all";
   const showPartnerRegistrationProgress =
     isPartnerRole && registrationFilter === "incomplete";
   const selectedCatalogCity = userFilterCities.find(
@@ -720,7 +724,7 @@ export default function UsersPage() {
       ? Boolean(selectedPartnerZone && selectedPartnerZoneAreas.length > 0)
       : partnerCityAreas.length > 0);
   const isPartnerCitySelected =
-    isPartnerRole &&
+    isPartnerServiceAreaRole &&
     selectedCityFilter !== "all" &&
     Boolean(selectedLocationCity);
   const isHyderabadSelected =
@@ -766,7 +770,9 @@ export default function UsersPage() {
     category: categoryFilter !== "all" ? categoryFilter : undefined,
     city:
       selectedCityFilter !== "all" &&
-      (!isPartnerRole || !selectedLocationCity)
+      (roleFilter === "all" ||
+        !isPartnerServiceAreaRole ||
+        !selectedLocationCity)
         ? selectedCityFilter
         : undefined,
     workAreaIds: partnerWorkAreaIds,
@@ -1146,6 +1152,7 @@ export default function UsersPage() {
                   setStatusFilter("all");
                   setZoneFilter("all");
                   setAreaFilter("all");
+                  setNearbyTownFilter("all");
                   setPage(1);
                 }}
               >
